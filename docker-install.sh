@@ -1,312 +1,347 @@
 #!/bin/bash
-set -e
+# ==============================================================================
+#  MERSYAR BOT - PROFESSIONAL DOCKER INSTALLER
+#  Compatible with existing Marzban Panel
+#  Version: 2.0.0
+# ==============================================================================
 
-# --- Helper Functions for Colors ---
-info() { echo -e "\e[34m[INFO]\e[0m $1"; }
-success() { echo -e "\e[32m[SUCCESS]\e[0m $1"; }
-error() { echo -e "\e[31m[ERROR]\e[0m $1"; }
-warning() { echo -e "\e[33m[WARN]\e[0m $1"; }
+set -euo pipefail
+
+# --- Colors & Logging ---
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $1"; }
+log_warning() { echo -e "${YELLOW}[⚠]${NC} $1"; }
+log_error()   { echo -e "${RED}[✗]${NC} $1"; }
 
 # --- Static Config ---
 PROJECT_DIR="/root/mersyar-docker"
-CLI_COMMAND_PATH="/usr/local/bin/mersyar"
+CLI_PATH="/usr/local/bin/mersyar"
+MARZBAN_CERTS="/var/lib/marzban/certs"
+GITHUB_USER="mersvpn"
+GITHUB_REPO="mersyar"
+BOT_PORT=8081
+PMA_PORT=8082
 
-# ==============================================================================
-#                      --- NEW FEATURE --- BACKUP LOGIC (FULLY AUTOMATED)
-# ==============================================================================
-setup_backup_job() {
-    cd "$PROJECT_DIR"
-    info "--- Automated Backup Setup ---"
-    warning "This will schedule a periodic backup of your database and .env file."
-
-    local DB_CONTAINER_NAME="mersyar-db"
-    local DB_NAME_INTERNAL="mersyar_bot_db"
-
-    read -p "Enter backup interval in minutes (e.g., 1440 for daily, 120 for every 2 hours): " INTERVAL
-    read -p "Enter the Telegram Bot Token for sending backups: " BACKUP_BOT_TOKEN
-    read -p "Enter the destination Telegram Channel/Chat ID: " BACKUP_CHAT_ID
-
-    if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [[ "$INTERVAL" -eq 0 ]]; then
-        error "Interval must be a positive number."
-        return 1
+# --- Cleanup on Error ---
+cleanup_on_error() {
+    log_error "Installation failed! Rolling back..."
+    cd /root
+    if docker compose -f "$PROJECT_DIR/docker-compose.yml" ps &>/dev/null; then
+        docker compose -f "$PROJECT_DIR/docker-compose.yml" down --remove-orphans 2>/dev/null || true
     fi
-
-    local cron_schedule
-    if (( INTERVAL >= 1440 && INTERVAL % 1440 == 0 )); then
-        local DAYS=$((INTERVAL / 1440))
-        cron_schedule="0 0 */${DAYS} * *"
-        info "Scheduling a backup every ${DAYS} day(s) at midnight."
-    elif (( INTERVAL >= 60 && INTERVAL % 60 == 0 )); then
-        local HOURS=$((INTERVAL / 60))
-        cron_schedule="0 */${HOURS} * * *"
-        info "Scheduling a backup every ${HOURS} hour(s)."
-    elif (( INTERVAL < 60 )); then
-        cron_schedule="*/${INTERVAL} * * * *"
-        info "Scheduling a backup every ${INTERVAL} minute(s)."
-    else
-        error "Invalid interval. For intervals of 60 minutes or more, use multiples of 60."
-        return 1
+    if [[ -f "/etc/nginx/sites-enabled/mersyar" ]]; then
+        rm -f /etc/nginx/sites-enabled/mersyar
+        rm -f /etc/nginx/sites-available/mersyar
+        systemctl reload nginx 2>/dev/null || true
     fi
-
-    info "Creating the backup script (backup_script.sh)..."
-    
-    cat << EOF > "${PROJECT_DIR}/backup_script.sh"
-#!/bin/bash
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-BOT_TOKEN="${BACKUP_BOT_TOKEN}"
-CHAT_ID="${BACKUP_CHAT_ID}"
-PROJECT_DIR="${PROJECT_DIR}"
-DB_CONTAINER="${DB_CONTAINER_NAME}"
-DB_NAME="${DB_NAME_INTERNAL}"
-
-TIMESTAMP=\$(date +%Y-%m-%d_%H-%M-%S)
-BACKUP_FILENAME="mersyar_backup_\${TIMESTAMP}.tar.gz"
-SQL_FILENAME="\${DB_NAME}_\${TIMESTAMP}.sql"
-
-cd "\$PROJECT_DIR" || exit 1
-
-DB_ROOT_PASSWORD=\$(docker exec "\$DB_CONTAINER" printenv MYSQL_ROOT_PASSWORD | tr -d '\r')
-
-if [ -z "\$DB_ROOT_PASSWORD" ]; then
-    curl -s "https://api.telegram.org/bot\$BOT_TOKEN/sendMessage" -d "chat_id=\$CHAT_ID" -d "text=❌ Backup Failed: Could not get DB password." >/dev/null
+    log_warning "Rollback complete. Fix the issue and try again."
     exit 1
-fi
-
-if docker exec -e MYSQL_PWD="\$DB_ROOT_PASSWORD" "\$DB_CONTAINER" mysqldump -u root "\$DB_NAME" > "\$SQL_FILENAME"; then
-    echo "Database dump successful."
-else
-    curl -s "https://api.telegram.org/bot\$BOT_TOKEN/sendMessage" -d "chat_id=\$CHAT_ID" -d "text=❌ Backup Failed: mysqldump error." >/dev/null
-    rm -f "\$SQL_FILENAME"
-    exit 1
-fi
-
-tar -czf "\$BACKUP_FILENAME" "\$SQL_FILENAME" .env
-
-CAPTION="📦 Backup: \${DB_NAME}
-📅 Date: \${TIMESTAMP}
-✅ Status: Automatic"
-
-HTTP_CODE=\$(curl -s -o /dev/null -w "%{http_code}" \
-    -F "chat_id=\$CHAT_ID" \
-    -F "document=@\$BACKUP_FILENAME" \
-    -F "caption=\$CAPTION" \
-    "https://api.telegram.org/bot\$BOT_TOKEN/sendDocument")
-
-rm -f "\$SQL_FILENAME" "\$BACKUP_FILENAME"
-EOF
-
-    chmod +x "${PROJECT_DIR}/backup_script.sh"
-
-    info "Scheduling the cron job..."
-    EXISTING_CRON=$(crontab -l 2>/dev/null || true)
-    CLEAN_CRON=$(echo "$EXISTING_CRON" | grep -v "mersyar_backup" || true)
-    NEW_JOB="${cron_schedule} /bin/bash ${PROJECT_DIR}/backup_script.sh >> ${PROJECT_DIR}/backup.log 2>&1 # mersyar_backup"
-    
-    if [ -z "$CLEAN_CRON" ]; then
-        echo "$NEW_JOB" | crontab -
-    else
-        echo -e "${CLEAN_CRON}\n${NEW_JOB}" | crontab -
-    fi
-
-    if crontab -l | grep -q "mersyar_backup"; then
-        success "Backup job successfully added to Cron!"
-    else
-        error "Failed to add job to Cron."
-        return 1
-    fi
-    
-    read -p "Do you want to run a test backup now? (y/n): " RUN_TEST
-    if [[ "$RUN_TEST" == "y" ]]; then
-        info "Running test backup..."
-        /bin/bash "${PROJECT_DIR}/backup_script.sh"
-    fi
 }
+
 # ==============================================================================
-#                              MANAGEMENT MENU
+#                         VALIDATION FUNCTIONS
 # ==============================================================================
-manage_bot() {
+
+validate_telegram_token() {
+    local token="$1"
+    if [[ ! "$token" =~ ^[0-9]+:[a-zA-Z0-9_-]+$ ]]; then
+        return 1
+    fi
+    # Test token with Telegram API
+    local response
+    response=$(curl -s --max-time 10 "https://api.telegram.org/bot${token}/getMe" 2>/dev/null)
+    if echo "$response" | grep -q '"ok":true'; then
+        return 0
+    fi
+    return 1
+}
+
+validate_user_id() {
+    local id="$1"
+    if [[ "$id" =~ ^[0-9]+$ ]] && [[ "$id" -gt 0 ]]; then
+        return 0
+    fi
+    return 1
+}
+
+validate_domain() {
+    local domain="$1"
+    if [[ "$domain" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+$ ]]; then
+        return 0
+    fi
+    return 1
+}
+
+check_dns() {
+    local domain="$1"
+    local server_ip
+    server_ip=$(curl -s --max-time 5 ifconfig.me 2>/dev/null || curl -s --max-time 5 icanhazip.com 2>/dev/null)
+    local dns_ip
+    dns_ip=$(dig +short "$domain" 2>/dev/null | head -1)
     
-    show_menu() {
-       echo -e "\n--- Mersyar Bot Docker Manager ---"
-       echo " 1) View Bot Logs (Live)"
-       echo " 2) Restart Bot"
-       echo " 3) Stop Bot & All Services"
-       echo " 4) Start Bot & All Services"
-       echo " 5) Update Bot (from GitHub Latest Release)"
-       echo " 6) Re-run Installation / Change Settings"
-       echo " 7) Configure Automated Backups"
-       echo " 8) Exit"
-       echo "------------------------------------"
-       read -p "Select an option [1-8]: " option
-       handle_option "$option"
-    }
+    if [[ "$server_ip" == "$dns_ip" ]]; then
+        return 0
+    fi
+    return 1
+}
 
-    handle_option() {
-       cd "$PROJECT_DIR"
-       case $1 in
-           1)
-               info "Tailing logs for mersyar. Press Ctrl+C to exit."
-               docker compose logs -f bot
-               show_menu
-               ;;
-           2)
-               info "Restarting mersyar container..."
-               if docker compose restart bot; then success "Bot restarted."; else error "Failed to restart bot."; fi
-               show_menu
-               ;;
-           3)
-               info "Stopping all services..."
-               if docker compose down; then success "All services stopped."; else error "Failed to stop services."; fi
-               show_menu
-               ;;
-           4)
-               info "Starting all services..."
-               if docker compose up -d; then success "All services started."; else error "Failed to start services."; fi
-               show_menu
-               ;;
-            5)
-                info "Updating bot system..."
-                docker compose down
-                docker builder prune -f >/dev/null 2>&1
-                
-                GITHUB_USER="mersvpn"
-                GITHUB_REPO="mersyar"
-                LATEST_TAG=$(wget -qO- "https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-                if [ -z "$LATEST_TAG" ]; then
-                    git pull origin main || echo "Git pull failed..."
-                else
-                    wget -q "https://github.com/${GITHUB_USER}/${GITHUB_REPO}/archive/refs/tags/${LATEST_TAG}.tar.gz" -O latest.tar.gz
-                    tar -xzf latest.tar.gz --strip-components=1 --exclude='.env' --overwrite
-                    rm latest.tar.gz
-                fi
-                
-                if [ -f entrypoint.sh ]; then chmod +x entrypoint.sh; fi
-                
-                info "Building new image..."
-                if ! docker compose build --no-cache bot; then
-                    error "Failed to build image. Aborting."
-                    docker compose up -d
-                    show_menu; return
-                fi
-                
-                info "Starting services..."
-                if docker compose up -d; then
-                    success "Containers started!"
-                    info "Running database migrations..."
-                    sleep 5
-                    if ! docker compose exec -T bot alembic upgrade head; then
-                        warning "Migration failed, attempting auto-repair..."
-                        LATEST_ID=$(docker compose exec -T bot alembic heads | awk '{print $1}')
-                        docker compose exec -T bot alembic stamp "$LATEST_ID"
-                        docker compose exec -T bot alembic upgrade head
-                    fi
-                    success "Update Complete!"
-                else
-                    error "Failed to start services."
-                fi
-                show_menu
-                ;;
-           6)
-               warning "This will re-run the full installation process."
-               read -p "Are you sure you want to continue? (y/n): " confirm
-               if [[ "$confirm" == "y" ]]; then
-                   bash "$CLI_COMMAND_PATH" --force-install
-               else
-                   show_menu
-               fi
-               ;;
-           7)
-               setup_backup_job
-               show_menu
-               ;;
-           8)
-               echo "Exiting."
-               exit 0
-               ;;
-           *)
-               error "Invalid option."
-               show_menu
-               ;;
-       esac
-    }
-    show_menu
-} 
+check_port_available() {
+    local port="$1"
+    if ss -tlnp | grep -q ":${port} "; then
+        return 1
+    fi
+    return 0
+}
 
 # ==============================================================================
-#                              INSTALLATION LOGIC
+#                         PRE-FLIGHT CHECKS
 # ==============================================================================
-install_bot() {
-    info "==============================================="
-    info "      mersyar Docker Installer"
-    info "==============================================="
 
-    info "[1/7] Checking for dependencies..."
-    if ! command -v docker &> /dev/null; then
-        warning "Docker not found. Installing..."
-        curl -fsSL https://get.docker.com -o get-docker.sh && sh get-docker.sh && rm get-docker.sh
+preflight_checks() {
+    log_info "Running pre-flight checks..."
+    
+    local errors=0
+    
+    # Check root
+    if [[ $EUID -ne 0 ]]; then
+        log_error "This script must be run as root"
+        ((errors++))
     fi
-    if ! docker compose version &> /dev/null; then
-        apt-get update -y > /dev/null && apt-get install -y docker-compose-plugin > /dev/null
+    
+    # Check OS
+    if [[ ! -f /etc/os-release ]] || ! grep -qi "ubuntu\|debian" /etc/os-release; then
+        log_warning "This script is optimized for Ubuntu/Debian"
     fi
+    
+    # Check Marzban SSL certs
+    if [[ ! -f "${MARZBAN_CERTS}/fullchain.pem" ]] || [[ ! -f "${MARZBAN_CERTS}/key.pem" ]]; then
+        log_error "Marzban SSL certificates not found at ${MARZBAN_CERTS}/"
+        log_error "Expected: fullchain.pem and key.pem"
+        ((errors++))
+    else
+        log_success "Marzban SSL certificates found"
+    fi
+    
+    # Check Docker
+    if ! command -v docker &>/dev/null; then
+        log_warning "Docker not found - will be installed"
+    else
+        log_success "Docker is installed"
+    fi
+    
+    # Check Nginx
+    if ! command -v nginx &>/dev/null; then
+        log_warning "Nginx not found - will be installed"
+    else
+        log_success "Nginx is installed"
+    fi
+    
+    # Check port 8081
+    if ! check_port_available $BOT_PORT; then
+        log_error "Port $BOT_PORT is already in use"
+        ss -tlnp | grep ":${BOT_PORT} "
+        ((errors++))
+    else
+        log_success "Port $BOT_PORT is available"
+    fi
+    
+    # Check port 8082 (phpMyAdmin)
+    if ! check_port_available $PMA_PORT; then
+        log_warning "Port $PMA_PORT is in use - phpMyAdmin may not work"
+    fi
+    
+    if [[ $errors -gt 0 ]]; then
+        log_error "Pre-flight checks failed with $errors error(s)"
+        exit 1
+    fi
+    
+    log_success "All pre-flight checks passed!"
+}
 
-    info "[2/7] Gathering information..."
-    read -p "Enter your Domain/Subdomain (e.g., bot.yourdomain.com): " BOT_DOMAIN
-    read -p "Enter your email for SSL notifications: " ADMIN_EMAIL
-    echo "---"
-    read -p "Enter Telegram Bot Token: " TELEGRAM_BOT_TOKEN
-    read -p "Enter Telegram Admin User ID: " AUTHORIZED_USER_IDS
-    read -p "Enter Support Username (optional): " SUPPORT_USERNAME
+# ==============================================================================
+#                         INSTALLATION
+# ==============================================================================
 
-    info "[3/7] Creating project structure at $PROJECT_DIR..."
+install_dependencies() {
+    log_info "Installing dependencies..."
+    
+    apt-get update -qq
+    
+    # Docker
+    if ! command -v docker &>/dev/null; then
+        log_info "Installing Docker..."
+        curl -fsSL https://get.docker.com | sh
+        systemctl enable docker
+        systemctl start docker
+    fi
+    
+    # Docker Compose Plugin
+    if ! docker compose version &>/dev/null; then
+        apt-get install -y docker-compose-plugin
+    fi
+    
+    # Nginx (if not exists)
+    if ! command -v nginx &>/dev/null; then
+        apt-get install -y nginx
+        systemctl enable nginx
+    fi
+    
+    # Required tools
+    apt-get install -y curl wget git dnsutils jq -qq
+    
+    log_success "Dependencies installed"
+}
+
+gather_information() {
+    echo ""
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${CYAN}           MERSYAR BOT - CONFIGURATION${NC}"
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    
+    # Bot Domain
+    while true; do
+        read -p "🌐 Enter bot subdomain (e.g., bot.yourdomain.com): " BOT_DOMAIN
+        if validate_domain "$BOT_DOMAIN"; then
+            if check_dns "$BOT_DOMAIN"; then
+                log_success "Domain $BOT_DOMAIN points to this server"
+                break
+            else
+                log_warning "Domain $BOT_DOMAIN does NOT point to this server"
+                read -p "   Continue anyway? (y/n): " confirm
+                [[ "$confirm" == "y" ]] && break
+            fi
+        else
+            log_error "Invalid domain format"
+        fi
+    done
+    
+    # Telegram Bot Token
+    while true; do
+        read -p "🤖 Enter Telegram Bot Token: " TELEGRAM_BOT_TOKEN
+        log_info "Validating token with Telegram API..."
+        if validate_telegram_token "$TELEGRAM_BOT_TOKEN"; then
+            log_success "Token is valid!"
+            break
+        else
+            log_error "Invalid token or cannot connect to Telegram API"
+        fi
+    done
+    
+    # Admin User ID
+    while true; do
+        read -p "👤 Enter Admin Telegram User ID: " ADMIN_USER_ID
+        if validate_user_id "$ADMIN_USER_ID"; then
+            log_success "User ID format is valid"
+            break
+        else
+            log_error "Invalid User ID (must be a positive number)"
+        fi
+    done
+    
+    # Support Username (optional)
+    read -p "💬 Enter Support Username (optional, without @): " SUPPORT_USERNAME
+    SUPPORT_USERNAME="${SUPPORT_USERNAME#@}"  # Remove @ if provided
+    
+    # Admin Email
+    read -p "📧 Enter Admin Email (for notifications): " ADMIN_EMAIL
+    
+    echo ""
+    log_info "Configuration Summary:"
+    echo "  • Domain: $BOT_DOMAIN"
+    echo "  • Admin ID: $ADMIN_USER_ID"
+    echo "  • Support: ${SUPPORT_USERNAME:-Not set}"
+    echo ""
+    read -p "Continue with installation? (y/n): " confirm
+    [[ "$confirm" != "y" ]] && exit 0
+}
+
+download_source() {
+    log_info "Downloading source code..."
+    
     mkdir -p "$PROJECT_DIR"
     cd "$PROJECT_DIR"
-
-    if [ -f .env ]; then
-        DB_ROOT_PASSWORD=$(grep DB_ROOT_PASSWORD .env | cut -d '=' -f2 | tr -d '"')
-        DB_PASSWORD=$(grep DB_PASSWORD .env | cut -d '=' -f2 | tr -d '"')
+    
+    # Get latest release tag
+    local latest_tag
+    latest_tag=$(curl -s "https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest" | jq -r '.tag_name // empty')
+    
+    if [[ -n "$latest_tag" ]]; then
+        log_info "Downloading version $latest_tag..."
+        wget -q "https://github.com/${GITHUB_USER}/${GITHUB_REPO}/archive/refs/tags/${latest_tag}.tar.gz" -O latest.tar.gz
+        tar -xzf latest.tar.gz --strip-components=1
+        rm -f latest.tar.gz
     else
-        DB_ROOT_PASSWORD=$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 20)
-        DB_PASSWORD=$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 20)
+        log_warning "No release found, cloning main branch..."
+        if [[ -d ".git" ]]; then
+            git pull origin main
+        else
+            git clone "https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git" .
+        fi
     fi
-    WEBHOOK_SECRET_TOKEN=$(openssl rand -hex 32)
+    
+    # Make scripts executable
+    chmod +x entrypoint.sh 2>/dev/null || true
+    chmod +x mersyar 2>/dev/null || true
+    
+    log_success "Source code downloaded"
+}
 
-    info "-> Creating .env file..."
-    cat << EOF > .env
-# --- Telegram Bot Settings ---
+create_env_file() {
+    log_info "Creating environment file..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Preserve existing passwords if .env exists
+    if [[ -f .env ]]; then
+        DB_ROOT_PASSWORD=$(grep -oP 'DB_ROOT_PASSWORD="\K[^"]+' .env 2>/dev/null || true)
+        DB_PASSWORD=$(grep -oP 'DB_PASSWORD="\K[^"]+' .env 2>/dev/null || true)
+    fi
+    
+    # Generate new passwords if not existing
+    DB_ROOT_PASSWORD="${DB_ROOT_PASSWORD:-$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 20)}"
+    DB_PASSWORD="${DB_PASSWORD:-$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 20)}"
+    WEBHOOK_SECRET=$(openssl rand -hex 32)
+    
+    cat > .env << EOF
+# ===== Telegram Bot Settings =====
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN}"
-AUTHORIZED_USER_IDS="${AUTHORIZED_USER_IDS}"
+AUTHORIZED_USER_IDS="${ADMIN_USER_ID}"
 SUPPORT_USERNAME="${SUPPORT_USERNAME}"
-# --- Webhook Settings ---
+
+# ===== Webhook Settings =====
 BOT_DOMAIN="${BOT_DOMAIN}"
-WEBHOOK_SECRET_TOKEN="${WEBHOOK_SECRET_TOKEN}"
-# FORCE PORT 8081 & LISTEN ON ALL INTERFACES
-BOT_PORT=8081
-WEBHOOK_PORT=8081
+WEBHOOK_SECRET_TOKEN="${WEBHOOK_SECRET}"
+BOT_PORT=${BOT_PORT}
+WEBHOOK_PORT=${BOT_PORT}
 WEBHOOK_LISTEN="0.0.0.0"
-# --- Database Settings ---
-DB_ROOT_PASSWORD="${DB_ROOT_PASSWORD}"
+
+# ===== Database Settings =====
+DB_HOST="db"
 DB_NAME="mersyar_bot_db"
 DB_USER="mersyar"
 DB_PASSWORD="${DB_PASSWORD}"
-DB_HOST="db"
+DB_ROOT_PASSWORD="${DB_ROOT_PASSWORD}"
+
+# ===== Admin =====
 ADMIN_EMAIL="${ADMIN_EMAIL}"
 EOF
+    
+    chmod 600 .env
+    log_success "Environment file created"
+}
 
-    info "Downloading source code..."
-    GITHUB_USER="mersvpn"
-    GITHUB_REPO="mersyar"
-    LATEST_TAG=$(wget -qO- "https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-    if [ -z "$LATEST_TAG" ]; then
-        git clone "https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git" . || echo "Repo exists."
-    else
-        wget -q "https://github.com/${GITHUB_USER}/${GITHUB_REPO}/archive/refs/tags/${LATEST_TAG}.tar.gz" -O latest.tar.gz
-        tar -xzf latest.tar.gz --strip-components=1
-        rm latest.tar.gz
-    fi
-
-    info "-> Creating docker-compose.yml..."
-    cat << 'EOF' > docker-compose.yml
+create_docker_compose() {
+    log_info "Creating docker-compose.yml..."
+    
+    cat > "$PROJECT_DIR/docker-compose.yml" << 'EOF'
 services:
   bot:
     build: .
@@ -321,6 +356,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
   db:
     image: mysql:8.0
     container_name: mersyar-db
@@ -335,11 +377,12 @@ services:
     networks:
       - mersyar-net
     healthcheck:
-      test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
+
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: mersyar-pma
@@ -355,97 +398,457 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
 networks:
   mersyar-net:
     driver: bridge
+
 volumes:
   mysql_data:
 EOF
-
-    info "[4/7] Building and starting Docker..."
-    docker compose up --build -d --force-recreate
-
-    info "Waiting for bot..."
-    sleep 10
     
-    info "Running migrations..."
-    docker compose exec -T bot alembic upgrade head || true
+    log_success "docker-compose.yml created"
+}
 
-    # ==============================================================================
-    #                      --- ROBUST NGINX/SSL SETUP ---
-    # ==============================================================================
-    info "[5/7] Configuring SSL & Nginx..."
+configure_nginx() {
+    log_info "Configuring Nginx (using Marzban SSL)..."
     
-    if ! command -v certbot &> /dev/null; then 
-        apt-get update -y && apt-get install -y certbot python3-certbot-nginx
-    fi
-    if ! command -v nginx &> /dev/null; then apt-get install -y nginx; fi
+    local nginx_conf="/etc/nginx/sites-available/mersyar"
+    
+    cat > "$nginx_conf" << EOF
+# Mersyar Bot - Nginx Configuration
+# Using existing Marzban SSL certificates
 
-    # 1. Stop Nginx to free port 80 for standalone Certbot
-    systemctl stop nginx || true
-    
-    info "Obtaining Certificate (Standalone Mode)..."
-    if certbot certonly --standalone -d "${BOT_DOMAIN}" --non-interactive --agree-tos --email "${ADMIN_EMAIL}"; then
-        success "SSL certificate obtained!"
-    else
-        error "Failed to obtain SSL. Check DNS settings."
-        exit 1
-    fi
-    
-    # 2. Create Nginx Config (Hardcoded Port 8081)
-    NGINX_CONF="/etc/nginx/sites-available/mersyar"
-    cat << EOF > "$NGINX_CONF"
 server {
     listen 80;
     server_name ${BOT_DOMAIN};
-    location / { return 301 https://\$host\$request_uri; }
+    
+    # Redirect HTTP to HTTPS
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
 }
+
 server {
     listen 443 ssl http2;
     server_name ${BOT_DOMAIN};
     
-    ssl_certificate /etc/letsencrypt/live/${BOT_DOMAIN}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${BOT_DOMAIN}/privkey.pem;
+    # SSL Configuration (Using Marzban Certs)
+    ssl_certificate ${MARZBAN_CERTS}/fullchain.pem;
+    ssl_certificate_key ${MARZBAN_CERTS}/key.pem;
+    
+    # SSL Security Settings
     ssl_protocols TLSv1.2 TLSv1.3;
-
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    
+    # Proxy to Bot
     location / {
-        proxy_pass http://127.0.0.1:8081;
+        proxy_pass http://127.0.0.1:${BOT_PORT};
+        proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 90;
         proxy_connect_timeout 90;
+        proxy_send_timeout 90;
     }
 }
 EOF
-
-    # 3. Enable Config
-    ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/
-    rm -f /etc/nginx/sites-enabled/default
     
-    # 4. Start Nginx
-    systemctl start nginx
-    systemctl reload nginx
-
-    info "[7/7] Finalizing..."
-    cp "$0" "$CLI_COMMAND_PATH"
-    chmod +x "$CLI_COMMAND_PATH"
+    # Enable site
+    ln -sf "$nginx_conf" /etc/nginx/sites-enabled/
     
-    success "Installation Complete! Access via https://${BOT_DOMAIN}"
-    info "You can now run 'mersyar' to manage the bot."
+    # Test configuration
+    if nginx -t 2>&1; then
+        systemctl reload nginx
+        log_success "Nginx configured and reloaded"
+    else
+        log_error "Nginx configuration test failed!"
+        rm -f /etc/nginx/sites-enabled/mersyar
+        cleanup_on_error
+    fi
+}
+
+start_services() {
+    log_info "Starting Docker services..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Build and start
+    if ! docker compose up -d --build; then
+        log_error "Failed to start Docker services"
+        cleanup_on_error
+    fi
+    
+    log_info "Waiting for services to be ready..."
+    sleep 15
+    
+    # Run migrations
+    log_info "Running database migrations..."
+    if ! docker compose exec -T bot alembic upgrade head 2>/dev/null; then
+        log_warning "Migration failed, attempting auto-repair..."
+        local latest_rev
+        latest_rev=$(docker compose exec -T bot alembic heads 2>/dev/null | awk '{print $1}' | head -1)
+        if [[ -n "$latest_rev" ]]; then
+            docker compose exec -T bot alembic stamp "$latest_rev" 2>/dev/null || true
+            docker compose exec -T bot alembic upgrade head 2>/dev/null || true
+        fi
+    fi
+    
+    log_success "Services started"
+}
+
+install_cli() {
+    log_info "Installing CLI command..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Use mersyar file from repo
+    if [[ -f "mersyar" ]]; then
+        cp -f mersyar "$CLI_PATH"
+        chmod +x "$CLI_PATH"
+        
+        # Update PROJECT_DIR in CLI if needed
+        sed -i "s|PROJECT_DIR=.*|PROJECT_DIR=\"${PROJECT_DIR}\"|" "$CLI_PATH"
+        
+        log_success "CLI installed: Run 'mersyar' to manage"
+    else
+        log_warning "mersyar CLI file not found in repo"
+        cp -f "$0" "$CLI_PATH"
+        chmod +x "$CLI_PATH"
+    fi
+    
+    hash -r 2>/dev/null || true
+}
+
+health_check() {
+    log_info "Running health checks..."
+    
+    local errors=0
+    
+    # Check containers
+    if docker ps | grep -q "mersyar "; then
+        log_success "Bot container is running"
+    else
+        log_error "Bot container is NOT running"
+        ((errors++))
+    fi
+    
+    if docker ps | grep -q "mersyar-db"; then
+        log_success "Database container is running"
+    else
+        log_error "Database container is NOT running"
+        ((errors++))
+    fi
+    
+    # Check webhook endpoint
+    sleep 5
+    local http_code
+    http_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://${BOT_DOMAIN}/" 2>/dev/null || echo "000")
+    
+    if [[ "$http_code" =~ ^(200|405|400)$ ]]; then
+        log_success "Webhook endpoint is accessible (HTTP $http_code)"
+    else
+        log_warning "Webhook endpoint returned HTTP $http_code"
+    fi
+    
+    # Check Telegram webhook
+    local webhook_info
+    webhook_info=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo" 2>/dev/null)
+    
+    if echo "$webhook_info" | grep -q "\"url\":\"https://${BOT_DOMAIN}"; then
+        log_success "Telegram webhook is configured"
+    else
+        log_warning "Telegram webhook may need manual setup"
+    fi
+    
+    return $errors
+}
+
+show_completion() {
+    echo ""
+    echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${GREEN}        ✅ INSTALLATION COMPLETE!${NC}"
+    echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    echo -e "  🌐 Bot URL:      ${CYAN}https://${BOT_DOMAIN}${NC}"
+    echo -e "  🗄️  phpMyAdmin:   ${CYAN}http://YOUR_IP:${PMA_PORT}${NC}"
+    echo -e "  📁 Project:      ${CYAN}${PROJECT_DIR}${NC}"
+    echo ""
+    echo -e "  ${YELLOW}Management Commands:${NC}"
+    echo -e "    mersyar          - Open management menu"
+    echo -e "    mersyar logs     - View bot logs"
+    echo -e "    mersyar restart  - Restart bot"
+    echo ""
+    echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 }
 
 # ==============================================================================
-#                                 MAIN LOGIC
+#                         BACKUP & RESTORE
 # ==============================================================================
-if [[ "$1" == "--force-install" ]]; then
-    install_bot
-    exit 0
-fi
 
-if [[ -f "$CLI_COMMAND_PATH" && -f "$PROJECT_DIR/docker-compose.yml" ]]; then
-    manage_bot "$@"
-else
-    install_bot
-fi
+setup_backup_job() {
+    cd "$PROJECT_DIR"
+    
+    echo ""
+    log_info "━━━ Automated Backup Setup ━━━"
+    
+    read -p "Enter backup interval in minutes (e.g., 1440 for daily): " INTERVAL
+    read -p "Enter Telegram Bot Token for backups: " BACKUP_BOT_TOKEN
+    read -p "Enter Telegram Chat ID for backups: " BACKUP_CHAT_ID
+    
+    if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [[ "$INTERVAL" -eq 0 ]]; then
+        log_error "Invalid interval"
+        return 1
+    fi
+    
+    # Calculate cron schedule
+    local cron_schedule
+    if (( INTERVAL >= 1440 )); then
+        cron_schedule="0 0 * * *"  # Daily at midnight
+    elif (( INTERVAL >= 60 )); then
+        local hours=$((INTERVAL / 60))
+        cron_schedule="0 */${hours} * * *"
+    else
+        cron_schedule="*/${INTERVAL} * * * *"
+    fi
+    
+    # Create backup script
+    cat > "${PROJECT_DIR}/backup_script.sh" << EOF
+#!/bin/bash
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+BOT_TOKEN="${BACKUP_BOT_TOKEN}"
+CHAT_ID="${BACKUP_CHAT_ID}"
+PROJECT_DIR="${PROJECT_DIR}"
+
+cd "\$PROJECT_DIR" || exit 1
+
+TIMESTAMP=\$(date +%Y-%m-%d_%H-%M-%S)
+BACKUP_FILE="mersyar_backup_\${TIMESTAMP}.tar.gz"
+
+# Dump database
+DB_PASS=\$(docker exec mersyar-db printenv MYSQL_ROOT_PASSWORD | tr -d '\r')
+docker exec mersyar-db mysqldump -u root -p"\$DB_PASS" mersyar_bot_db > db_dump.sql
+
+# Create archive
+tar -czf "\$BACKUP_FILE" db_dump.sql .env
+
+# Send to Telegram
+curl -s -F "chat_id=\$CHAT_ID" -F "document=@\$BACKUP_FILE" -F "caption=📦 Mersyar Backup - \$TIMESTAMP" "https://api.telegram.org/bot\$BOT_TOKEN/sendDocument"
+
+# Cleanup
+rm -f db_dump.sql "\$BACKUP_FILE"
+EOF
+    
+    chmod +x "${PROJECT_DIR}/backup_script.sh"
+    
+    # Add to cron
+    (crontab -l 2>/dev/null | grep -v "mersyar_backup"; echo "${cron_schedule} ${PROJECT_DIR}/backup_script.sh # mersyar_backup") | crontab -
+    
+    log_success "Backup job scheduled!"
+    
+    read -p "Run test backup now? (y/n): " run_test
+    [[ "$run_test" == "y" ]] && bash "${PROJECT_DIR}/backup_script.sh"
+}
+
+restore_backup() {
+    echo ""
+    log_info "━━━ Restore from Backup ━━━"
+    
+    read -p "Enter path to backup file (.tar.gz): " BACKUP_PATH
+    
+    if [[ ! -f "$BACKUP_PATH" ]]; then
+        log_error "Backup file not found: $BACKUP_PATH"
+        return 1
+    fi
+    
+    cd "$PROJECT_DIR"
+    
+    log_info "Extracting backup..."
+    tar -xzf "$BACKUP_PATH"
+    
+    if [[ -f "db_dump.sql" ]]; then
+        log_info "Restoring database..."
+        local db_pass
+        db_pass=$(docker exec mersyar-db printenv MYSQL_ROOT_PASSWORD | tr -d '\r')
+        docker exec -i mersyar-db mysql -u root -p"$db_pass" mersyar_bot_db < db_dump.sql
+        rm -f db_dump.sql
+        log_success "Database restored!"
+    fi
+    
+    log_info "Restarting services..."
+    docker compose restart bot
+    
+    log_success "Restore complete!"
+}
+
+# ==============================================================================
+#                         MANAGEMENT MENU
+# ==============================================================================
+
+manage_bot() {
+    while true; do
+        echo ""
+        echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${CYAN}           MERSYAR BOT - MANAGEMENT MENU${NC}"
+        echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo ""
+        echo "  1) 📋 View Bot Logs (Live)"
+        echo "  2) 🔄 Restart Bot"
+        echo "  3) ⏹️  Stop All Services"
+        echo "  4) ▶️  Start All Services"
+        echo "  5) ⬆️  Update Bot"
+        echo "  6) 💾 Configure Automated Backups"
+        echo "  7) 📥 Restore from Backup"
+        echo "  8) 🔧 Re-run Installation"
+        echo "  9) 🩺 Health Check"
+        echo "  0) 🚪 Exit"
+        echo ""
+        read -p "Select option [0-9]: " choice
+        
+        cd "$PROJECT_DIR" 2>/dev/null || true
+        
+        case $choice in
+            1)
+                log_info "Showing logs (Ctrl+C to exit)..."
+                docker compose logs -f bot
+                ;;
+            2)
+                log_info "Restarting bot..."
+                docker compose restart bot && log_success "Bot restarted"
+                ;;
+            3)
+                log_info "Stopping all services..."
+                docker compose down && log_success "Services stopped"
+                ;;
+            4)
+                log_info "Starting all services..."
+                docker compose up -d && log_success "Services started"
+                ;;
+            5)
+                update_bot
+                ;;
+            6)
+                setup_backup_job
+                ;;
+            7)
+                restore_backup
+                ;;
+            8)
+                read -p "Re-run installation? (y/n): " confirm
+                [[ "$confirm" == "y" ]] && install_bot
+                ;;
+            9)
+                health_check
+                ;;
+            0)
+                echo "Goodbye!"
+                exit 0
+                ;;
+            *)
+                log_error "Invalid option"
+                ;;
+        esac
+    done
+}
+
+update_bot() {
+    log_info "Updating bot..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Stop services
+    docker compose down
+    
+    # Backup current .env
+    cp .env .env.backup
+    
+    # Download latest
+    download_source
+    
+    # Restore .env
+    mv .env.backup .env
+    
+    # Rebuild and start
+    docker compose up -d --build
+    
+    sleep 10
+    
+    # Run migrations
+    docker compose exec -T bot alembic upgrade head 2>/dev/null || true
+    
+    log_success "Update complete!"
+}
+
+# ==============================================================================
+#                         MAIN INSTALLATION FLOW
+# ==============================================================================
+
+install_bot() {
+    trap cleanup_on_error ERR
+    
+    echo ""
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${CYAN}     MERSYAR BOT - PROFESSIONAL DOCKER INSTALLER${NC}"
+    echo -e "${CYAN}        Compatible with Marzban Panel${NC}"
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    
+    preflight_checks
+    install_dependencies
+    gather_information
+    download_source
+    create_env_file
+    create_docker_compose
+    configure_nginx
+    start_services
+    install_cli
+    health_check
+    show_completion
+    
+    trap - ERR
+}
+
+# ==============================================================================
+#                              MAIN ENTRY
+# ==============================================================================
+
+main() {
+    case "${1:-}" in
+        --force-install)
+            install_bot
+            ;;
+        logs)
+            cd "$PROJECT_DIR" && docker compose logs -f bot
+            ;;
+        restart)
+            cd "$PROJECT_DIR" && docker compose restart bot
+            ;;
+        stop)
+            cd "$PROJECT_DIR" && docker compose down
+            ;;
+        start)
+            cd "$PROJECT_DIR" && docker compose up -d
+            ;;
+        update)
+            cd "$PROJECT_DIR" && update_bot
+            ;;
+        health)
+            cd "$PROJECT_DIR" && health_check
+            ;;
+        *)
+            if [[ -f "$PROJECT_DIR/docker-compose.yml" ]]; then
+                manage_bot
+            else
+                install_bot
+            fi
+            ;;
+    esac
+}
+
+main "$@"
