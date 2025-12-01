@@ -690,16 +690,16 @@ BACKUP_FILE="mersyar_backup_\${TIMESTAMP}.tar.gz"
 
 # Dump database
 DB_PASS=\$(docker exec mersyar-db printenv MYSQL_ROOT_PASSWORD | tr -d '\r')
-docker exec mersyar-db mysqldump -u root -p"\$DB_PASS" mersyar_bot_db > db_dump.sql
+docker exec mersyar-db mysqldump -u root -p"\$DB_PASS" mersyar_bot_db > mersyar_db.sql
 
 # Create archive
-tar -czf "\$BACKUP_FILE" db_dump.sql .env
+tar -czf "\$BACKUP_FILE" mersyar_db.sql .env
 
 # Send to Telegram
 curl -s -F "chat_id=\$CHAT_ID" -F "document=@\$BACKUP_FILE" -F "caption=📦 Mersyar Backup - \$TIMESTAMP" "https://api.telegram.org/bot\$BOT_TOKEN/sendDocument"
 
 # Cleanup
-rm -f db_dump.sql "\$BACKUP_FILE"
+rm -f mersyar_db.sql "\$BACKUP_FILE"
 EOF
     
     chmod +x "${PROJECT_DIR}/backup_script.sh"
@@ -729,12 +729,12 @@ restore_backup() {
     log_info "Extracting backup..."
     tar -xzf "$BACKUP_PATH"
     
-    if [[ -f "db_dump.sql" ]]; then
+    if [[ -f "mersyar_db.sql" ]]; then
         log_info "Restoring database..."
         local db_pass
         db_pass=$(docker exec mersyar-db printenv MYSQL_ROOT_PASSWORD | tr -d '\r')
-        docker exec -i mersyar-db mysql -u root -p"$db_pass" mersyar_bot_db < db_dump.sql
-        rm -f db_dump.sql
+        docker exec -i mersyar-db mysql -u root -p"$db_pass" mersyar_bot_db < mersyar_db.sql
+        rm -f mersyar_db.sql
         log_success "Database restored!"
     fi
     
