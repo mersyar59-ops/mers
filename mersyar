@@ -120,15 +120,6 @@ preflight_checks() {
         log_warning "This script is optimized for Ubuntu/Debian"
     fi
     
-    # Check Marzban SSL certs
-    if [[ ! -f "${MARZBAN_CERTS}/fullchain.pem" ]] || [[ ! -f "${MARZBAN_CERTS}/key.pem" ]]; then
-        log_error "Marzban SSL certificates not found at ${MARZBAN_CERTS}/"
-        log_error "Expected: fullchain.pem and key.pem"
-        ((errors++))
-    else
-        log_success "Marzban SSL certificates found"
-    fi
-    
     # Check Docker
     if ! command -v docker &>/dev/null; then
         log_warning "Docker not found - will be installed"
@@ -442,13 +433,12 @@ get_ssl_certificate() {
     fi
 }
 configure_nginx() {
-    log_info "Configuring Nginx (using Marzban SSL)..."
+    log_info "Configuring Nginx..."
     
     local nginx_conf="/etc/nginx/sites-available/mersyar"
     
     cat > "$nginx_conf" << EOF
 # Mersyar Bot - Nginx Configuration
-# Using existing Marzban SSL certificates
 
 server {
     listen 80;
@@ -888,10 +878,9 @@ install_bot() {
     download_source
     create_env_file
     create_docker_compose
-    get_ssl_certificate
-    configure_nginx
     start_services
     get_ssl_certificate
+    configure_nginx
     install_cli
     health_check
     show_completion
