@@ -464,7 +464,7 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
     
-    # phpMyAdmin with password protection
+            # phpMyAdmin with password protection
     location /phpmyadmin/ {
         auth_basic "phpMyAdmin - Login Required";
         auth_basic_user_file /etc/nginx/.htpasswd_pma;
@@ -475,6 +475,7 @@ server {
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_redirect / /phpmyadmin/;
     }
     
     # Bot Webhook
@@ -523,7 +524,8 @@ configure_phpmyadmin_access() {
     
     # ساخت فایل پسورد
     htpasswd -cb /etc/nginx/.htpasswd_pma "$PMA_USER" "$PMA_PASS"
-    chmod 640 /etc/nginx/.htpasswd_pma
+    chmod 644 /etc/nginx/.htpasswd_pma
+    chown root:www-data /etc/nginx/.htpasswd_pma
     
     # ذخیره در .env
     echo "" >> "$PROJECT_DIR/.env"
