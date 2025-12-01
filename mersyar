@@ -413,7 +413,34 @@ EOF
     
     log_success "docker-compose.yml created"
 }
+# ==============================================================================
+#                         SSL CERTIFICATE MANAGEMENT
+# ==============================================================================
 
+get_ssl_certificate() {
+    log_info "Obtaining SSL certificate for $BOT_DOMAIN..."
+    
+    # Install certbot if needed
+    if ! command -v certbot &>/dev/null; then
+        apt-get update -qq && apt-get install -y certbot
+    fi
+    
+    # Stop nginx temporarily to free port 80
+    systemctl stop nginx 2>/dev/null || true
+    
+    # Get certificate
+    if certbot certonly --standalone -d "$BOT_DOMAIN" --email "$ADMIN_EMAIL" --agree-tos --non-interactive; then
+        export SSL_CERT_PATH="/etc/letsencrypt/live/${BOT_DOMAIN}/fullchain.pem"
+        export SSL_KEY_PATH="/etc/letsencrypt/live/${BOT_DOMAIN}/privkey.pem"
+        log_success "SSL certificate obtained!"
+        systemctl start nginx 2>/dev/null || true
+        return 0
+    else
+        log_error "Failed to obtain SSL certificate!"
+        systemctl start nginx 2>/dev/null || true
+        return 1
+    fi
+}
 configure_nginx() {
     log_info "Configuring Nginx (using Marzban SSL)..."
     
@@ -438,8 +465,8 @@ server {
     server_name ${BOT_DOMAIN};
     
     # SSL Configuration (Using Marzban Certs)
-    ssl_certificate ${MARZBAN_CERTS}/fullchain.pem;
-    ssl_certificate_key ${MARZBAN_CERTS}/key.pem;
+    ssl_certificate ${SSL_CERT_PATH};
+    ssl_certificate_key ${SSL_KEY_PATH};
     
     # SSL Security Settings
     ssl_protocols TLSv1.2 TLSv1.3;
@@ -509,24 +536,16 @@ start_services() {
 install_cli() {
     log_info "Installing CLI command..."
     
-    cd "$PROJECT_DIR"
+    # Always copy the install script itself as CLI
+    cp -f "$PROJECT_DIR/docker-install.sh" "$CLI_PATH"
+    chmod +x "$CLI_PATH"
     
-    # Use mersyar file from repo
-    if [[ -f "mersyar" ]]; then
-        cp -f mersyar "$CLI_PATH"
-        chmod +x "$CLI_PATH"
-        
-        # Update PROJECT_DIR in CLI if needed
-        sed -i "s|PROJECT_DIR=.*|PROJECT_DIR=\"${PROJECT_DIR}\"|" "$CLI_PATH"
-        
-        log_success "CLI installed: Run 'mersyar' to manage"
-    else
-        log_warning "mersyar CLI file not found in repo"
-        cp -f "$0" "$CLI_PATH"
-        chmod +x "$CLI_PATH"
-    fi
+    # Update PROJECT_DIR path in CLI
+    sed -i "s|^PROJECT_DIR=.*|PROJECT_DIR=\"${PROJECT_DIR}\"|" "$CLI_PATH"
     
     hash -r 2>/dev/null || true
+    
+    log_success "CLI installed: Run 'mersyar' to manage"
 }
 
 health_check() {
@@ -869,8 +888,10 @@ install_bot() {
     download_source
     create_env_file
     create_docker_compose
+    get_ssl_certificate
     configure_nginx
     start_services
+    get_ssl_certificate
     install_cli
     health_check
     show_completion
