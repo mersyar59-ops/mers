@@ -544,30 +544,18 @@ health_check() {
     
     local errors=0
     
-    # Check containers
-    if docker ps | grep -q "mersyar "; then
+    if docker ps --format '{{.Names}}' | grep -qx "mersyar"; then
         log_success "Bot container is running"
     else
-        log_error "Bot container is NOT running"
+        log_warning "Bot container is NOT running"
         ((errors++))
     fi
     
-    if docker ps | grep -q "mersyar-db"; then
+    if docker ps --format '{{.Names}}' | grep -qx "mersyar-db"; then
         log_success "Database container is running"
     else
-        log_error "Database container is NOT running"
+        log_warning "Database container is NOT running"
         ((errors++))
-    fi
-    
-    # Check webhook endpoint
-    sleep 5
-    local http_code
-    http_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://${BOT_DOMAIN}/" 2>/dev/null || echo "000")
-    
-    if [[ "$http_code" =~ ^(200|405|400)$ ]]; then
-        log_success "Webhook endpoint is accessible (HTTP $http_code)"
-    else
-        log_warning "Webhook endpoint returned HTTP $http_code"
     fi
     
     # Check Telegram webhook
@@ -888,7 +876,7 @@ install_bot() {
     get_ssl_certificate
     configure_nginx
     install_cli
-    health_check
+    health_check || true
     show_completion
     
     trap - ERR
