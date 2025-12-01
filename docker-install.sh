@@ -23,7 +23,6 @@ log_error()   { echo -e "${RED}[✗]${NC} $1"; }
 # --- Static Config ---
 PROJECT_DIR="/root/mersyar-docker"
 CLI_PATH="/usr/local/bin/mersyar"
-MARZBAN_CERTS="/var/lib/marzban/certs"
 GITHUB_USER="mersvpn"
 GITHUB_REPO="mersyar"
 BOT_PORT=8081
@@ -270,11 +269,13 @@ download_source() {
     
     if [[ -n "$latest_tag" ]]; then
         log_info "Downloading version $latest_tag..."
+        export INSTALLED_VERSION="$latest_tag" 
         wget -q "https://github.com/${GITHUB_USER}/${GITHUB_REPO}/archive/refs/tags/${latest_tag}.tar.gz" -O latest.tar.gz
         tar -xzf latest.tar.gz --strip-components=1
         rm -f latest.tar.gz
     else
         log_warning "No release found, cloning main branch..."
+        export INSTALLED_VERSION="dev" 
         if [[ -d ".git" ]]; then
             git pull origin main
         else
@@ -454,7 +455,7 @@ server {
     listen 443 ssl http2;
     server_name ${BOT_DOMAIN};
     
-    # SSL Configuration (Using Marzban Certs)
+    # SSL Configuration
     ssl_certificate ${SSL_CERT_PATH};
     ssl_certificate_key ${SSL_KEY_PATH};
     
@@ -588,9 +589,14 @@ show_completion() {
     echo -e "${GREEN}        ✅ INSTALLATION COMPLETE!${NC}"
     echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
+    echo -e "  📦 Version:      ${CYAN}${INSTALLED_VERSION}${NC}"
     echo -e "  🌐 Bot URL:      ${CYAN}https://${BOT_DOMAIN}${NC}"
     echo -e "  🗄️  phpMyAdmin:   ${CYAN}http://YOUR_IP:${PMA_PORT}${NC}"
     echo -e "  📁 Project:      ${CYAN}${PROJECT_DIR}${NC}"
+    echo ""
+    echo -e "  ${YELLOW}Database Credentials:${NC}"
+    echo -e "    Passwords are stored in .env file"
+    echo -e "    View with: ${CYAN}cat ${PROJECT_DIR}/.env | grep PASSWORD${NC}"
     echo ""
     echo -e "  ${YELLOW}Management Commands:${NC}"
     echo -e "    mersyar          - Open management menu"
