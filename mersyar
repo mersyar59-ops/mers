@@ -707,9 +707,10 @@ manage_bot() {
         echo "  7) 📥 Restore from Backup"
         echo "  8) 🔧 Re-run Installation"
         echo "  9) 🩺 Health Check"
+        echo "  10) 🗑️  Uninstall (Complete Remove)"
         echo "  0) 🚪 Exit"
         echo ""
-        read -p "Select option [0-9]: " choice
+        read -p "Select option [0-10]: " choice
         
         cd "$PROJECT_DIR" 2>/dev/null || true
         
@@ -745,6 +746,10 @@ manage_bot() {
                 ;;
             9)
                 health_check
+                ;;
+            
+            10)
+                uninstall_bot
                 ;;
             0)
                 echo "Goodbye!"
@@ -783,6 +788,61 @@ update_bot() {
     docker compose exec -T bot alembic upgrade head 2>/dev/null || true
     
     log_success "Update complete!"
+}
+
+# ==============================================================================
+#                         UNINSTALL / REMOVE BOT
+# ==============================================================================
+
+uninstall_bot() {
+    echo ""
+    log_warning "━━━ COMPLETE UNINSTALL ━━━"
+    log_warning "This will permanently delete:"
+    echo "  • All Docker containers (mersyar, mersyar-db, mersyar-pma)"
+    echo "  • All Docker images and volumes"
+    echo "  • Project folder ($PROJECT_DIR)"
+    echo "  • Nginx configuration"
+    echo "  • CLI command (mersyar)"
+    echo "  • Backup cron jobs"
+    echo ""
+    log_info "Marzban files will NOT be touched."
+    echo ""
+    
+    read -p "Are you sure you want to completely remove Mersyar Bot? (y/n): " confirm
+    if [[ "$confirm" != "y" ]]; then
+        log_info "Uninstall cancelled."
+        return 0
+    fi
+    
+    log_info "Stopping and removing Docker containers..."
+    cd "$PROJECT_DIR" 2>/dev/null && docker compose down --volumes --remove-orphans 2>/dev/null || true
+    
+    log_info "Removing Docker images..."
+    docker rmi $(docker images -q "mersyar*" 2>/dev/null) 2>/dev/null || true
+    docker rmi $(docker images -q "*mersyar*" 2>/dev/null) 2>/dev/null || true
+    
+    log_info "Removing Nginx configuration..."
+    rm -f /etc/nginx/sites-enabled/mersyar
+    rm -f /etc/nginx/sites-available/mersyar
+    systemctl reload nginx 2>/dev/null || true
+    
+    log_info "Removing cron jobs..."
+    crontab -l 2>/dev/null | grep -v "mersyar_backup" | crontab - 2>/dev/null || true
+    
+    log_info "Removing CLI command..."
+    rm -f "$CLI_PATH"
+    hash -r 2>/dev/null || true
+    
+    log_info "Removing project folder..."
+    rm -rf "$PROJECT_DIR"
+    
+    echo ""
+    log_success "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    log_success "  Mersyar Bot completely removed!"
+    log_success "  Marzban panel is safe and untouched."
+    log_success "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    
+    exit 0
 }
 
 # ==============================================================================
@@ -840,6 +900,9 @@ main() {
             ;;
         health)
             cd "$PROJECT_DIR" && health_check
+            ;;
+        uninstall|remove)
+            uninstall_bot
             ;;
         *)
             if [[ -f "$PROJECT_DIR/docker-compose.yml" ]]; then

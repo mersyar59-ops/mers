@@ -378,6 +378,17 @@ async def approve_payment(update: Update, context: ContextTypes.DEFAULT_TYPE, au
         await _approve_renewal(context, invoice, query, admin_user)
     else: 
         await _approve_legacy(context, invoice, query, admin_user)
+    if not auto_approved:
+        from shared.keyboards import get_admin_main_menu_keyboard
+        try:
+            await context.bot.send_message(
+                chat_id=admin_user.id,
+                text="✅ عملیات با موفقیت انجام شد.\nبازگشت به منوی اصلی:",
+                reply_markup=get_admin_main_menu_keyboard()
+            )
+        except Exception:
+            pass
+    # -----------------------------------------------
 
 
 async def reject_payment(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
