@@ -12,7 +12,18 @@ from shared.auth import admin_only
 LOGGER = logging.getLogger(__name__)
 
 def _get_bot_version() -> str:
+    from pathlib import Path
     from shared.translator import _
+    
+    try:
+        version_file = Path(__file__).parent.parent.parent / "VERSION"
+        if version_file.exists():
+            version = version_file.read_text().strip()
+            if version:
+                return version
+    except Exception as e:
+        LOGGER.debug(f"Could not read VERSION file: {e}")
+    
     try:
         git_command = ["git", "describe", "--tags", "--abbrev=0"]
         result = subprocess.run(

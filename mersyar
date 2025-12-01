@@ -273,6 +273,7 @@ download_source() {
         wget -q "https://github.com/${GITHUB_USER}/${GITHUB_REPO}/archive/refs/tags/${latest_tag}.tar.gz" -O latest.tar.gz
         tar -xzf latest.tar.gz --strip-components=1
         rm -f latest.tar.gz
+        echo "$latest_tag" > VERSION
     else
         log_warning "No release found, cloning main branch..."
         export INSTALLED_VERSION="dev" 
@@ -281,6 +282,7 @@ download_source() {
         else
             git clone "https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git" .
         fi
+        echo "dev" > VERSION
     fi
     
     # Make scripts executable
