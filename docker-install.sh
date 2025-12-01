@@ -260,7 +260,11 @@ gather_information() {
     echo "  • Support: ${SUPPORT_USERNAME:-Not set}"
     echo ""
     read -p "Continue with installation? (y/n): " confirm
-    [[ "$confirm" != "y" ]] && exit 0
+    if [[ "$confirm" != "y" ]]; then
+        log_info "Installation cancelled."
+        exit 0
+    fi
+    return 0 
 }
 
 download_source() {
