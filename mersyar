@@ -141,11 +141,7 @@ preflight_checks() {
     else
         log_success "Port $BOT_PORT is available"
     fi
-    
-    # Check port 8082 (phpMyAdmin)
-    if ! check_port_available $PMA_PORT; then
-        log_warning "Port $PMA_PORT is in use - phpMyAdmin may not work"
-    fi
+
     
     if [[ $errors -gt 0 ]]; then
         log_error "Pre-flight checks failed with $errors error(s)"
