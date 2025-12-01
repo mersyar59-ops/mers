@@ -26,7 +26,7 @@ CLI_PATH="/usr/local/bin/mersyar"
 GITHUB_USER="mersvpn"
 GITHUB_REPO="mersyar"
 BOT_PORT=8081
-PMA_PORT=8082
+
 
 # --- Cleanup on Error ---
 cleanup_on_error() {
@@ -468,7 +468,20 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
     
-    # Proxy to Bot
+    # phpMyAdmin with password protection
+    location /phpmyadmin/ {
+        auth_basic "phpMyAdmin - Login Required";
+        auth_basic_user_file /etc/nginx/.htpasswd_pma;
+        
+        proxy_pass http://127.0.0.1:8082/;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+    
+    # Bot Webhook
     location / {
         proxy_pass http://127.0.0.1:${BOT_PORT};
         proxy_http_version 1.1;
@@ -496,7 +509,38 @@ EOF
         cleanup_on_error
     fi
 }
+# ==============================================================================
+#                         PHPMYADMIN SECURE ACCESS
+# ==============================================================================
 
+configure_phpmyadmin_access() {
+    log_info "Configuring secure phpMyAdmin access..."
+    
+    # نصب ابزار ساخت پسورد
+    if ! command -v htpasswd &>/dev/null; then
+        apt-get install -y apache2-utils -qq
+    fi
+    
+    # ساخت یوزر و پسورد تصادفی
+    local PMA_USER="admin"
+    local PMA_PASS=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | head -c 10)
+    
+    # ساخت فایل پسورد
+    htpasswd -cb /etc/nginx/.htpasswd_pma "$PMA_USER" "$PMA_PASS"
+    chmod 640 /etc/nginx/.htpasswd_pma
+    
+    # ذخیره در .env
+    echo "" >> "$PROJECT_DIR/.env"
+    echo "# ===== phpMyAdmin Access =====" >> "$PROJECT_DIR/.env"
+    echo "PMA_USER=\"$PMA_USER\"" >> "$PROJECT_DIR/.env"
+    echo "PMA_PASS=\"$PMA_PASS\"" >> "$PROJECT_DIR/.env"
+    
+    # ذخیره برای نمایش در show_completion
+    export PMA_USER="$PMA_USER"
+    export PMA_PASS="$PMA_PASS"
+    
+    log_success "phpMyAdmin secure access configured"
+}
 start_services() {
     log_info "Starting Docker services..."
     
@@ -581,14 +625,18 @@ show_completion() {
     echo ""
     echo -e "  📦 Version:      ${CYAN}${INSTALLED_VERSION}${NC}"
     echo -e "  🌐 Bot URL:      ${CYAN}https://${BOT_DOMAIN}${NC}"
-    echo -e "  🗄️  phpMyAdmin:   ${CYAN}http://YOUR_IP:${PMA_PORT}${NC}"
     echo -e "  📁 Project:      ${CYAN}${PROJECT_DIR}${NC}"
     echo ""
-    echo -e "  ${YELLOW}Database Credentials:${NC}"
-    echo -e "    Passwords are stored in .env file"
-    echo -e "    View with: ${CYAN}cat ${PROJECT_DIR}/.env | grep PASSWORD${NC}"
+    echo -e "  ${YELLOW}━━━ phpMyAdmin Access ━━━${NC}"
+    echo -e "  🗄️  URL:          ${CYAN}https://${BOT_DOMAIN}/phpmyadmin/${NC}"
+    echo -e "  👤 Username:     ${CYAN}${PMA_USER}${NC}"
+    echo -e "  🔑 Password:     ${CYAN}${PMA_PASS}${NC}"
     echo ""
-    echo -e "  ${YELLOW}Management Commands:${NC}"
+    echo -e "  ${YELLOW}━━━ Database Credentials ━━━${NC}"
+    echo -e "  Stored in .env file"
+    echo -e "  View with: ${CYAN}cat ${PROJECT_DIR}/.env | grep PASSWORD${NC}"
+    echo ""
+    echo -e "  ${YELLOW}━━━ Management Commands ━━━${NC}"
     echo -e "    mersyar          - Open management menu"
     echo -e "    mersyar logs     - View bot logs"
     echo -e "    mersyar restart  - Restart bot"
@@ -876,6 +924,7 @@ install_bot() {
     create_docker_compose
     start_services
     get_ssl_certificate
+    configure_phpmyadmin_access
     configure_nginx
     install_cli
     health_check || true
