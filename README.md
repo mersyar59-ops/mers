@@ -1,7 +1,4 @@
 
----
-
-```markdown
 <div align="center" dir="rtl">
 
 # 🚀 Mersyar Bot
