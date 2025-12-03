@@ -84,15 +84,23 @@ async def add_user_to_panel_from_template(
     base_username = normalize_username(base_username)
 
     data_limit = int(data_limit_gb * GB_IN_BYTES) if data_limit_gb > 0 else 0
-    expire_timestamp = (datetime.datetime.now() + datetime.timedelta(days=expire_days)).timestamp() if expire_days > 0 else 0
-    expire = int(expire_timestamp)
+
+    on_hold_expire_duration = int(expire_days * 24 * 60 * 60) if expire_days > 0 else 0
     
     proxies_from_template = copy.deepcopy(template_config_obj.proxies or {})
     for proto in ['vless', 'vmess']:
         if proto in proxies_from_template and 'id' in proxies_from_template[proto]:
             del proxies_from_template[proto]['id']
+
+    payload = {
+        "inbounds": template_config_obj.inbounds or {},
+        "expire": 0,  
+        "data_limit": data_limit,
+        "proxies": proxies_from_template,
+        "status": "on_hold",  
+        "on_hold_expire_duration": on_hold_expire_duration,  
+    }
     
-    payload = { "inbounds": template_config_obj.inbounds or {}, "expire": expire, "data_limit": data_limit, "proxies": proxies_from_template, "status": "active" }
     if max_ips is not None and max_ips > 0:
         payload["on_hold_max_ips"] = max_ips
 
@@ -102,7 +110,7 @@ async def add_user_to_panel_from_template(
         success, result = await api.create_user(payload)
         
         if success:
-            LOGGER.info(f"[Core Create User] Successfully created user '{current_username}' via API.")
+            LOGGER.info(f"[Core Create User] Successfully created user '{current_username}' via API with on_hold status.")
             return result
         
         if isinstance(result, str) and "already exists" in result:

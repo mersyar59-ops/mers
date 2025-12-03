@@ -34,7 +34,7 @@ async def show_wallet_settings_menu(update: Update, context: ContextTypes.DEFAUL
     
     keyboard = [
         [
-            InlineKeyboardButton(_("financials_settings.button_balance_management"), callback_data="admin_manage_balance"),
+
             InlineKeyboardButton(_("financials_settings.button_edit_amounts"), callback_data="wallet_edit_amounts")
         ],
         [InlineKeyboardButton(_("financials_settings.button_back_to_financial_menu"), callback_data="back_to_financial_settings")]

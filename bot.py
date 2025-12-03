@@ -77,14 +77,20 @@ async def post_init(application: Application):
     """
     تابع راه‌اندازی اولیه
     """
-    # 1. تلاش برای اتصال به دیتابیس
     try:
         await db_engine.init_db()
         LOGGER.info("Database connection initialized successfully.")
     except Exception as e:
         LOGGER.critical(f"🔥 FATAL ERROR: Could not connect to database! Reason: {e}")
-        # اگر دیتابیس وصل نشود، ادامه دادن فایده‌ای ندارد
         sys.exit(1)
+
+    # ست کردن admin_id برای jobs
+    if config.AUTHORIZED_USER_IDS:
+        admin_id_for_jobs = config.AUTHORIZED_USER_IDS[0]
+        application.bot_data['admin_id_for_jobs'] = admin_id_for_jobs
+        LOGGER.info(f"Admin ID for jobs set to: {admin_id_for_jobs}")
+    else:
+        LOGGER.warning("No AUTHORIZED_USER_IDS found. Daily jobs will not have a target admin.")
 
     LOGGER.info("Registering all application handlers...")
 

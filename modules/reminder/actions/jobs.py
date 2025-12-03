@@ -307,10 +307,19 @@ async def auto_delete_expired_users(context: ContextTypes.DEFAULT_TYPE) -> None:
 
         for user in panel_users:
             username = user.get('username')
-            if not username or user.get('status') == 'active' or username not in managed_users_set:
+            status = user.get('status', '')
+            
+            # Skip if not managed by bot
+            if not username or username not in managed_users_set:
                 continue
-                
-            if expire_ts := user.get('expire'):
+            
+            # Only delete expired or limited users (not active, on_hold, disabled)
+            if status not in ['expired', 'limited']:
+                continue
+            
+            # Check expire timestamp + grace period
+            expire_ts = user.get('expire')
+            if expire_ts and expire_ts > 0:
                 expire_date = datetime.datetime.fromtimestamp(expire_ts)
                 if datetime.datetime.now() > (expire_date + grace_period):
                     LOGGER.info(f"User '{username}' on panel '{panel.name}' is expired for more than {grace_days} days. Deleting...")
@@ -331,60 +340,155 @@ async def auto_delete_expired_users(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cleanup_expired_test_accounts(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """
+    این Job فقط به عنوان BACKUP کار می‌کنه.
+    اکانت‌هایی که Job اصلیشون (بعد از ریستارت) از بین رفته رو پیدا و حذف می‌کنه.
+    """
     from shared.translator import translator
-    LOGGER.info("Starting multi-panel cleanup for expired test accounts...")
+    from shared.keyboards import get_connection_guide_keyboard
     
+    LOGGER.info("Starting BACKUP cleanup for expired test accounts...")
+    
+    # 1. لیست اکانت‌هایی که Job فعال دارن (نباید بهشون دست بزنیم)
+    active_job_usernames = set()
+    if context.job_queue:
+        for job in context.job_queue.jobs():
+            if job.name and job.name.startswith(("cleanup_test_", "recheck_", "retry_")):
+                if job.data and job.data.get('marzban_username'):
+                    active_job_usernames.add(job.data['marzban_username'])
+    
+    LOGGER.info(f"Found {len(active_job_usernames)} test accounts with active jobs. Skipping them.")
+    
+    # 2. دریافت همه اکانت‌های تست از دیتابیس
     test_accounts = await crud_user_note.get_all_test_accounts()
     if not test_accounts:
-        LOGGER.info("Test account cleanup finished. No test accounts in DB."); return
-        
+        LOGGER.info("No test accounts in database. Backup cleanup finished.")
+        return
+    
     all_panels = await crud_panel.get_all_panels()
     if not all_panels:
-        LOGGER.warning("Test account cleanup failed: No panels configured."); return
-
-    deleted_users_count = 0
+        LOGGER.warning("No panels configured. Backup cleanup aborted.")
+        return
+    
+    # 3. ساخت map برای API ها
+    panel_apis = {}
+    for panel in all_panels:
+        api = await panel_utils._get_api_for_panel(panel)
+        if api:
+            panel_apis[panel.id] = api
+    
     all_links = await crud_marzban_link.get_all_marzban_links_with_panel()
-    username_to_link_map = {link.marzban_username: link for link in all_links}
-
-    # Create a map for quick API object retrieval
-    panel_apis = {panel.id: await panel_utils._get_api_for_panel(panel) for panel in all_panels}
-
+    username_to_link = {link.marzban_username: link for link in all_links}
+    
+    deleted_count = 0
+    
     for test_account in test_accounts:
         username = test_account.username
-        link = username_to_link_map.get(username)
+        
+        # اگر Job فعال داره، رد شو
+        if username in active_job_usernames:
+            LOGGER.debug(f"Skipping '{username}': has active cleanup job.")
+            continue
+        
+        # دریافت اطلاعات پنل
+        link = username_to_link.get(username)
         if not link or not link.panel_id:
-            LOGGER.warning(f"Test account '{username}' has no panel link in DB. Cleaning up DB records.")
+            LOGGER.warning(f"Test account '{username}' has no panel link. Cleaning DB only.")
             await cleanup_marzban_user_data(username)
+            deleted_count += 1
             continue
         
         api = panel_apis.get(link.panel_id)
         if not api:
-            LOGGER.error(f"Could not get API for panel ID {link.panel_id} for test user '{username}'.")
+            LOGGER.error(f"No API for panel ID {link.panel_id}. Skipping '{username}'.")
             continue
-
+        
+        # بررسی وضعیت در پنل
         user_data = await api.get_user_data(username)
         
         if not user_data:
-            LOGGER.warning(f"Test account '{username}' found in DB but not on panel '{link.panel.name}'. Cleaning up DB records.")
+            LOGGER.info(f"Test account '{username}' not found in panel. Cleaning DB.")
             await cleanup_marzban_user_data(username)
+            deleted_count += 1
             continue
+        
+        # بررسی انقضا
+        should_delete = False
+        reason = ""
+        
+        status = user_data.get('status', '')
+        expire_ts = user_data.get('expire', 0)
+        
+        # Check 1: Status is expired, limited, or disabled
+        if status in ['expired', 'limited', 'disabled']:
+            should_delete = True
+            reason = f"وضعیت: {status}"
+        
+        # Check 2: Has expire timestamp and it's passed
+        if not should_delete and expire_ts and expire_ts > 0:
+            if datetime.datetime.now().timestamp() >= expire_ts:
+                should_delete = True
+                reason = "زمان به پایان رسیده"
+        
+        # Check 3: on_hold account - check on_hold_expire_duration
+        if not should_delete and status == 'on_hold':
+            on_hold_duration = user_data.get('on_hold_expire_duration', 0)
+            created_at_str = user_data.get('created_at')
             
-        if expire_ts := user_data.get('expire', 0):
-            if expire_ts < datetime.datetime.now().timestamp():
-                LOGGER.info(f"Test account '{username}' on panel '{link.panel.name}' has expired. Deleting...")
-                success, message = await api.delete_user(username)
-                if success:
-                    await cleanup_marzban_user_data(username)
-                    deleted_users_count += 1
-                    LOGGER.info(f"Successfully deleted expired test account '{username}'.")
-                else:
-                    LOGGER.error(f"Failed to delete expired test account '{username}'. API Error: {message}")
+            if on_hold_duration > 0 and created_at_str:
+                try:
+                    created_at = datetime.datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
+                    if created_at.tzinfo is None:
+                        created_at = created_at.replace(tzinfo=datetime.timezone.utc)
+                    
+                    expire_time = created_at + datetime.timedelta(seconds=on_hold_duration)
+                    now_utc = datetime.datetime.now(datetime.timezone.utc)
+                    
+                    if now_utc >= expire_time:
+                        should_delete = True
+                        reason = "زمان اکانت تست (on_hold) به پایان رسیده"
+                except Exception as e:
+                    LOGGER.warning(f"Could not parse created_at for {username}: {e}")
+        
+        # Check 4: Data limit reached
+        if not should_delete:
+            data_limit = user_data.get('data_limit', 0)
+            used_traffic = user_data.get('used_traffic', 0)
+            if data_limit > 0 and used_traffic >= data_limit:
+                should_delete = True
+                reason = "حجم تمام شده"
+        
+        if should_delete:
+            LOGGER.info(f"BACKUP: Deleting orphan test account '{username}'. Reason: {reason}")
+            success, _ = await api.delete_user(username)
+            if success:
+                await cleanup_marzban_user_data(username)
+                deleted_count += 1
+                
+                # ارسال پیام به کاربر
+                if link and link.telegram_user_id:
+                    try:
+                        keyboard = get_connection_guide_keyboard(is_for_test_account_expired=True)
+                        message_text = translator.get(
+                            "customer.test_account.account_expired_notification",
+                            username=f"<code>{username}</code>",
+                            reason=reason
+                        )
+                        await context.bot.send_message(
+                            chat_id=link.telegram_user_id,
+                            text=message_text,
+                            parse_mode=ParseMode.HTML,
+                            reply_markup=keyboard
+                        )
+                    except Exception as e:
+                        LOGGER.warning(f"Could not notify user about expired test account '{username}': {e}")
     
-    if deleted_users_count > 0:
-        log_message = translator.get("reminder_jobs.test_account_cleanup_report", count=deleted_users_count)
+    if deleted_count > 0:
+        log_message = translator.get("reminder_jobs.test_account_cleanup_report", count=deleted_count)
         await send_log(context.bot, log_message)
+        LOGGER.info(f"BACKUP cleanup finished. Deleted {deleted_count} orphan test accounts.")
     else:
-        LOGGER.info("Test account cleanup finished. No accounts were expired.")
+        LOGGER.info("BACKUP cleanup finished. No orphan test accounts found.")
 
 
 async def schedule_initial_daily_job(application: Application):

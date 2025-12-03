@@ -47,49 +47,133 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
 
 async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
     """
-    This job runs when a test account expires, notifies the user, and deletes the account.
+    این Job زمانی اجرا می‌شود که اکانت تست منقضی شود یا حجم آن تمام شود.
     """
     job = context.job
-    marzban_username = job.data['marzban_username']
-    chat_id = job.data['chat_id']
-    
-    LOGGER.info(f"Job triggered: Notifying user {chat_id} about expired test account '{marzban_username}'.")
-    
-    link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
-    if not link or not link.panel:
-        LOGGER.error(f"Cleanup job for '{marzban_username}' failed: Could not find panel link in DB.")
+    marzban_username = job.data.get('marzban_username')
+    chat_id = job.data.get('chat_id')
+    panel_id = job.data.get('panel_id')
+
+    if not all([marzban_username, chat_id, panel_id]):
+        LOGGER.error(f"Cleanup job missing required data. Received: {job.data}")
         return
 
-    api = await _get_api_for_panel(link.panel)
+    LOGGER.info(f"Job triggered: Checking test account '{marzban_username}' for cleanup.")
+    
+    # دریافت اطلاعات پنل
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    if not panel:
+        LOGGER.error(f"Cleanup job for '{marzban_username}' failed: Panel not found.")
+        return
+    
+    api = await _get_api_for_panel(panel)
     if not api:
-        LOGGER.error(f"Cleanup job for '{marzban_username}' failed: Could not create API object for panel.")
+        LOGGER.error(f"Cleanup job for '{marzban_username}' failed: Could not create API object.")
         return
-
+    
     try:
-        keyboard = get_connection_guide_keyboard(is_for_test_account_expired=True)
-        message_text = translator.get("customer.test_account.account_expired_notification", username=f"<code>{marzban_username}</code>")
+        # دریافت اطلاعات کاربر از پنل
+        user_data = await api.get_user_data(marzban_username)
+        should_delete = False
+        reason = ""
         
-        await context.bot.send_message(
-            chat_id=chat_id, text=message_text,
-            parse_mode=ParseMode.HTML, reply_markup=keyboard
-        )
-
-        success, message = await api.delete_user(marzban_username)
+        # DEBUG LOG
+        LOGGER.info(f"[DEBUG CLEANUP] username={marzban_username}, status={user_data.get('status') if user_data else 'NO_DATA'}, expire={user_data.get('expire') if user_data else 'N/A'}, on_hold_expire_duration={user_data.get('on_hold_expire_duration') if user_data else 'N/A'}, created_at={user_data.get('created_at') if user_data else 'N/A'}")
         
-        if success or ("User not found" in str(message)):
-            LOGGER.info(f"Successfully deleted or confirmed deletion of test account '{marzban_username}' from panel '{link.panel.name}'.")
-            await crud_marzban_link.delete_marzban_link(marzban_username)
-            await crud_user_note.delete_user_note(marzban_username)
-            await crud_bot_managed_user.remove_from_managed_list(marzban_username)
+        if not user_data:
+            should_delete = True
+            reason = "اکانت در پنل یافت نشد"
         else:
-            LOGGER.error(f"Failed to delete expired test account '{marzban_username}'. API Error: {message}")
-            await context.bot.send_message(
-                chat_id=chat_id,
-                text=translator.get("customer.test_account.account_expired_notification_api_fail"),
-                parse_mode=ParseMode.HTML
+            status = user_data.get('status', '')
+            expire_ts = user_data.get('expire')
+            
+            # Check 1: Status is expired, limited, or disabled
+            if status in ['expired', 'limited', 'disabled']:
+                should_delete = True
+                reason = f"وضعیت: {status}"
+            
+            # Check 2: Has expire timestamp and it's passed
+            if not should_delete and expire_ts and expire_ts > 0:
+                if datetime.datetime.now().timestamp() >= expire_ts:
+                    should_delete = True
+                    reason = "زمان اکانت به پایان رسیده"
+            
+            # Check 3: on_hold account - check on_hold_expire_duration
+            if not should_delete and status == 'on_hold':
+                on_hold_duration = user_data.get('on_hold_expire_duration', 0)
+                created_at_str = user_data.get('created_at')
+                
+                if on_hold_duration > 0 and created_at_str:
+                    try:
+                        # Parse created_at and add UTC timezone if missing
+                        created_at = datetime.datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
+                        if created_at.tzinfo is None:
+                            created_at = created_at.replace(tzinfo=datetime.timezone.utc)
+                        
+                        expire_time = created_at + datetime.timedelta(seconds=on_hold_duration)
+                        now_utc = datetime.datetime.now(datetime.timezone.utc)
+                        
+                        LOGGER.info(f"[DEBUG ON_HOLD] created={created_at}, duration={on_hold_duration}s, expire_time={expire_time}, now={now_utc}")
+                        
+                        if now_utc >= expire_time:
+                            should_delete = True
+                            reason = "زمان اکانت تست (on_hold) به پایان رسیده"
+                    except Exception as e:
+                        LOGGER.warning(f"Could not parse created_at for {marzban_username}: {e}")
+            
+            # Check 4: Data limit reached
+            if not should_delete:
+                data_limit = user_data.get('data_limit', 0)
+                used_traffic = user_data.get('used_traffic', 0)
+                if data_limit > 0 and used_traffic >= data_limit:
+                    should_delete = True
+                    reason = "حجم اکانت به پایان رسیده"
+        
+        if should_delete:
+            # حذف اکانت از پنل
+            success, message = await api.delete_user(marzban_username)
+            
+            if success or ("User not found" in str(message)):
+                # تمیزکاری دیتابیس
+                await crud_marzban_link.delete_marzban_link(marzban_username)
+                await crud_user_note.delete_user_note(marzban_username)
+                await crud_bot_managed_user.remove_from_managed_list(marzban_username)
+                
+                # ارسال پیام به کاربر
+                keyboard = get_connection_guide_keyboard(is_for_test_account_expired=True)
+                message_text = translator.get(
+                    "customer.test_account.account_expired_notification", 
+                    username=f"<code>{marzban_username}</code>",
+                    reason=reason  # اضافه کردن دلیل
+                )
+                
+                await context.bot.send_message(
+                    chat_id=chat_id, text=message_text,
+                    parse_mode=ParseMode.HTML, reply_markup=keyboard
+                )
+                
+                LOGGER.info(f"Successfully cleaned up test account '{marzban_username}'. Reason: {reason}")
+            else:
+                LOGGER.error(f"Failed to delete test account '{marzban_username}'. API Error: {message}")
+                # تلاش مجدد در ۱ ساعت آینده
+                context.job_queue.run_once(
+                    _cleanup_test_account_job, when=datetime.timedelta(hours=1),
+                    data=job.data, name=f"retry_cleanup_{marzban_username}"
+                )
+        else:
+            # اگر هنوز زمان/حجم باقی مانده، Job را دوباره زمان‌بندی کن (بررسی هر ۵ دقیقه)
+            context.job_queue.run_once(
+                _cleanup_test_account_job, when=datetime.timedelta(minutes=5),
+                data=job.data, name=f"recheck_{marzban_username}"
             )
+            
     except Exception as e:
         LOGGER.error(f"Critical error in _cleanup_test_account_job for {marzban_username}: {e}", exc_info=True)
+        # تلاش مجدد در ۱۰ دقیقه آینده
+        context.job_queue.run_once(
+            _cleanup_test_account_job, when=datetime.timedelta(minutes=10),
+            data=job.data, name=f"retry_error_{marzban_username}"
+        )
 
 
 async def handle_test_account_request(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -203,15 +287,27 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
         data_limit_gb=gb, price=0, is_test_account=True
     )
     
-    if expire_timestamp and context.job_queue:
+    # Schedule cleanup job
+    if context.job_queue:
         try:
-            cleanup_time_utc = datetime.datetime.utcfromtimestamp(expire_timestamp)
+            # For on_hold users, expire is 0, so we calculate from hours
+            if expire_timestamp and expire_timestamp > 0:
+                cleanup_time = datetime.datetime.fromtimestamp(expire_timestamp, tz=datetime.timezone.utc)
+            else:
+                # Calculate cleanup time from hours setting
+                cleanup_time = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(hours=hours)
+            
             context.job_queue.run_once(
-                _cleanup_test_account_job, when=cleanup_time_utc,
-                data={'marzban_username': marzban_username, 'chat_id': update.effective_chat.id},
+                _cleanup_test_account_job, 
+                when=cleanup_time,
+                data={
+                    'marzban_username': marzban_username, 
+                    'chat_id': update.effective_chat.id,
+                    'panel_id': panel_for_test.id
+                },
                 name=f"cleanup_test_{marzban_username}"
             )
-            LOGGER.info(f"Scheduled cleanup job for '{marzban_username}' at {cleanup_time_utc} UTC.")
+            LOGGER.info(f"Scheduled cleanup job for '{marzban_username}' at {cleanup_time}.")
         except Exception as e:
             LOGGER.error(f"CRITICAL: Failed to schedule cleanup job for '{marzban_username}': {e}", exc_info=True)
     

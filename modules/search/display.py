@@ -139,7 +139,10 @@ async def show_comprehensive_info(update: Update, context: ContextTypes.DEFAULT_
     # Plain text does not need a parse mode.
     target_message = update.effective_message
     if update.callback_query:
-        await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        try:
+            await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        except Exception:
+            pass # اگر متن تغییری نکرده باشد، خطا را نادیده بگیر
     else:
         await target_message.reply_text(message_text, reply_markup=inline_keyboard)
     
@@ -149,10 +152,18 @@ async def show_comprehensive_info(update: Update, context: ContextTypes.DEFAULT_
 async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     target_user_id = context.user_data.get('target_user_id')
     if not target_user_id:
-        await update.message.reply_text(_("user_info.prompts.error_no_user_id"))
+        await update.effective_message.reply_text(_("user_info.prompts.error_no_user_id"))
         return ConversationHandler.END
     
-    links = await crud_marzban_link.get_links_by_telegram_id(target_user_id)
+    # هندل کردن پاسخ به کالبک اگر وجود داشته باشد
+    if update.callback_query:
+        await update.callback_query.answer()
+
+    try:
+        links = await crud_marzban_link.get_links_by_telegram_id(target_user_id)
+    except Exception as e:
+        LOGGER.error(f"Error fetching links for user {target_user_id}: {e}")
+        links = []
     
     message_parts = [f"┌─ {_('user_info.services.title')}"]
     
@@ -162,11 +173,18 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         active_services_text = []
         expired_services_text = []
         
-        tasks = [panel_utils.get_user_from_any_panel(link.marzban_username) for link in links]
-        user_details_list = await asyncio.gather(*tasks)
+        # --- اصلاح شده: استفاده از نام تابع صحیح موجود در panel_utils ---
+        tasks = [panel_utils.get_user_data_from_panels(link.marzban_username) for link in links]
+        
+        # اجرای همزمان درخواست‌ها با نادیده گرفتن خطاها
+        results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        for user_detail in user_details_list:
-            if not user_detail: continue
+        for result in results:
+            # اگر نتیجه خطا بود یا پوچ بود، رد شو
+            if isinstance(result, Exception) or not result:
+                continue
+
+            user_detail = result
             username = user_detail.get("username", "N/A")
 
             if user_detail.get("status") == "active":
@@ -176,7 +194,8 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
                 time_info = ""
 
                 if data_limit > 0:
-                    data_limit_gb = data_limit / (1024**3); used_traffic_gb = used_traffic / (1024**3)
+                    data_limit_gb = data_limit / (1024**3)
+                    used_traffic_gb = used_traffic / (1024**3)
                     data_info = f"{used_traffic_gb:.1f} GB / {data_limit_gb:.1f} GB"
                 else:
                     data_info = _("user_info.services.unlimited_data")
@@ -202,6 +221,10 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             message_parts.append("│")
             message_parts.append(_('user_info.services.section_expired', count=len(expired_services_text)))
             message_parts.extend(expired_services_text)
+            
+        # اگر لینک داشتیم اما نتوانستیم جزئیات هیچکدام را بگیریم
+        if links and not active_services_text and not expired_services_text:
+             message_parts.append(f"│   {_('user_info.services.error_fetching_details')}")
 
     message_parts.append("└" + "─" * 25)
     message_text = "\n".join(message_parts)
@@ -215,7 +238,10 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     
     target_message = update.effective_message
     if update.callback_query:
-        await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        try:
+            await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        except Exception:
+            pass # اگر متن تغییری نکرده باشد، خطا را نادیده بگیر
     else:
         await target_message.reply_text(message_text, reply_markup=inline_keyboard)
     
@@ -251,7 +277,10 @@ async def show_note_manager(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     
     target_message = update.effective_message
     if update.callback_query:
-        await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        try:
+            await target_message.edit_text(message_text, reply_markup=inline_keyboard)
+        except Exception:
+            pass # اگر متن تغییری نکرده باشد، خطا را نادیده بگیر
     else:
         await target_message.reply_text(message_text, reply_markup=inline_keyboard)
     

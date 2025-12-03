@@ -57,7 +57,15 @@ async def _build_paginated_service_keyboard(services: list, page: int = 0) -> In
     end_index = start_index + ITEMS_PER_PAGE
     keyboard = []
     for user in services[start_index:end_index]:
-        status_icon = "🟢" if user.get('status') == 'active' else "🔴"
+        user_status = user.get('status', '')
+        if user_status == 'active':
+            status_icon = "🟢"
+        elif user_status == 'on_hold':
+            status_icon = "🟣"
+        elif user_status == 'limited':
+            status_icon = "🟡"
+        else:
+            status_icon = "🔴"
         button_text = f"{status_icon} {user['username']}"
         keyboard.append([InlineKeyboardButton(button_text, callback_data=f"select_service_{user['username']}")])
     nav_buttons = []
@@ -197,7 +205,8 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
         await message_to_edit.edit_text(_("customer.customer_service.service_not_found_in_panel"))
         return ConversationHandler.END
 
-    is_active = user_info.get('status') == 'active'
+    status = user_info.get('status', '')
+    is_active = status in ['active', 'on_hold']
     message = ""
 
     if is_active:

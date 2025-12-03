@@ -145,8 +145,7 @@ async def process_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     else:
         await update.message.reply_text(_("financials_balance.decrease_failed_insufficient"))
             
-    await update.message.reply_text(_("financials_balance.prompt_for_user_id"))
-    return GET_USER_ID
+    return await end_management_and_show_financial_menu(update, context)
 
 async def end_management_and_show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Cleans up and exits the conversation, returning to the financial settings inline menu."""
