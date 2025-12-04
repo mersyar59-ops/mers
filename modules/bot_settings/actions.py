@@ -10,9 +10,9 @@ from shared.keyboards import (
 )
 from .data_manager import is_bot_active, set_bot_status
 from database.crud import bot_setting as crud_bot_setting
-from shared.translator import _
+
 from shared.keyboards import get_settings_and_tools_keyboard
-from shared.translator import _
+from shared.translator import _, translator
 
 LOGGER = logging.getLogger(__name__)
 
@@ -432,3 +432,83 @@ async def toggle_sub_creation(update: Update, context: ContextTypes.DEFAULT_TYPE
         LOGGER.error(f"Error toggling sub creation: {e}")
         await query.answer(_("errors.database_error"), show_alert=True)
     return MENU_STATE
+
+# ============ BOT TEXTS SETTINGS ============
+
+GET_START_TEXT = 30
+
+def get_bot_texts_keyboard():
+    """Import here to avoid circular imports."""
+    from shared.keyboards import get_bot_texts_keyboard as _get_keyboard
+    return _get_keyboard()
+
+
+async def show_bot_texts_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show the bot texts settings menu."""
+    from shared.keyboards import get_bot_texts_keyboard
+    
+    await update.message.reply_text(
+        _("bot_settings.bot_texts.menu_title"),
+        reply_markup=get_bot_texts_keyboard(),
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def prompt_for_start_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show current start text and ask for new one."""
+    from shared.keyboards import get_cancel_keyboard
+    
+    bot_settings = await crud_bot_setting.load_bot_settings()
+    current_text = bot_settings.get('start_text', '')
+    
+    # دریافت یوزرنیم پشتیبانی از تنظیمات
+    support_username = bot_settings.get('support_username', '')
+    support_link = f"@{support_username}" if support_username else "پشتیبانی"
+
+    if current_text:
+        text = translator.get("bot_settings.bot_texts.start_text.prompt", current=current_text, support=support_link)
+    else:
+        text = translator.get("bot_settings.bot_texts.start_text.prompt_no_current", support=support_link)
+    
+    await update.message.reply_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=get_cancel_keyboard()
+    )
+    return GET_START_TEXT
+
+
+async def process_start_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Save the new start text."""
+    from shared.keyboards import get_bot_texts_keyboard
+    
+    new_text = update.message.text.strip()
+    
+    # Check for reset command
+    if new_text.lower() in ['حذف', 'پیش‌فرض', 'reset']:
+        await crud_bot_setting.save_bot_settings({'start_text': ''})
+        await update.message.reply_text(
+            translator.get("bot_settings.bot_texts.start_text.reset_success"),
+            reply_markup=get_bot_texts_keyboard()
+        )
+    else:
+        await crud_bot_setting.save_bot_settings({'start_text': new_text})
+        await update.message.reply_text(
+            translator.get("bot_settings.bot_texts.start_text.success"),
+            reply_markup=get_bot_texts_keyboard()
+        )
+    
+    return ConversationHandler.END
+
+
+async def back_to_bot_texts_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Go back to bot texts menu."""
+    from shared.keyboards import get_bot_texts_keyboard
+    
+    context.user_data.clear()
+    await update.message.reply_text(
+        _("bot_settings.bot_texts.menu_title"),
+        reply_markup=get_bot_texts_keyboard(),
+        parse_mode=ParseMode.HTML
+    )
+    return ConversationHandler.END

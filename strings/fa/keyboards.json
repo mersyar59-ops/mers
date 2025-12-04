@@ -85,7 +85,10 @@
     "back_to_settings": "🔙 بازگشت به ابزارها",
     "back_to_management_menu": "🏠 بازگشت به منوی مدیریت",
     "set_forced_join_channel": "📢 تنظیم کانال عضویت",
-    "back_to_helper_tools": "🔙 بازگشت به ابزارها"
+    "back_to_helper_tools": "🔙 بازگشت به ابزارها",
+    "bot_texts_settings": "📝 تنظیم متن ربات",
+    "back_to_bot_texts": "🔙 بازگشت به تنظیم متن ربات",
+    "set_log_channel": "📣 تنظیم کانال گزارش"
   },
   "forced_join": {
     "join_channel_button": " عضویت در کانال ",
@@ -178,6 +181,9 @@
       "send_universal_gift": "💸 ارسال هدیه همگانی",
       "back_to_financial_settings": "🔙 بازگشت به تنظیمات مالی"
     }
+  },
+  "bot_texts": {
+    "set_start_text": "✏️ تنظیم متن استارت"
   },
   "panel_management": {
     "add_panel": "➕ افزودن پنل",

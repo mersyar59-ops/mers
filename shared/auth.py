@@ -132,7 +132,7 @@ def ensure_channel_membership(func):
         if not user:
             return
 
-        if await is_admin(user.id):
+        if user.id in config.AUTHORIZED_USER_IDS:
             return await func(update, context, *args, **kwargs)
 
         settings = await crud_bot_setting.load_bot_settings()

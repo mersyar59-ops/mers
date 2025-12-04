@@ -7,7 +7,6 @@ from telegram.constants import ParseMode
 
 from database.crud import admin as crud_admin
 from shared.translator import _
-# فرض بر این است که فایل keyboards.py را در این پوشه کپی کرده‌اید
 from .keyboards import (
     get_admin_list_keyboard, 
     get_admin_detail_keyboard, 
@@ -17,7 +16,6 @@ from shared.keyboards import get_settings_and_tools_keyboard
 
 LOGGER = logging.getLogger(__name__)
 
-# استیت برای مکالمه افزودن مدیر
 GET_ADMIN_ID = 1
 
 async def show_admin_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -150,4 +148,17 @@ async def process_add_admin_input(update: Update, context: ContextTypes.DEFAULT_
 
 async def cancel_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text("❌ عملیات لغو شد.", reply_markup=get_settings_and_tools_keyboard())
+    return ConversationHandler.END
+
+async def invalid_input_during_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """وقتی کاربر چیزی غیر از آیدی عددی یا فوروارد معتبر وارد کرد"""
+    await update.message.reply_text(_("support_panel.management.add_error"))
+    return GET_ADMIN_ID
+
+async def cancel_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.keyboards import get_settings_and_tools_keyboard
+    await update.message.reply_text(
+        "❌ عملیات افزودن مدیر لغو شد.",
+        reply_markup=get_settings_and_tools_keyboard()
+    )
     return ConversationHandler.END

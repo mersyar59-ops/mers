@@ -68,7 +68,25 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if is_returning:
         message_text = _("general.returned_to_main_menu")
     else:
-        message_text = _("general.welcome", first_name=html.escape(user.first_name))
+        # Check for custom start text
+        bot_settings = await crud_bot_setting.load_bot_settings()
+        custom_start_text = bot_settings.get('start_text', '')
+        
+        # Build greeting with user name
+        greeting = f"سلام {html.escape(user.first_name)} عزیز!\n\n"
+        
+        if custom_start_text:
+            # Replace placeholders
+            message_text = greeting + custom_start_text
+            
+            # Replace {support} with support username link
+            if '{support}' in message_text and config.SUPPORT_USERNAME:
+                support_link = f"@{config.SUPPORT_USERNAME}"
+                message_text = message_text.replace('{support}', support_link)
+            elif '{support}' in message_text:
+                message_text = message_text.replace('{support}', '')
+        else:
+            message_text = _("general.welcome", first_name=html.escape(user.first_name))
 
     is_super_admin = user.id in config.AUTHORIZED_USER_IDS
     

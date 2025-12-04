@@ -14,13 +14,27 @@ from shared.translator import translator, _
 # =============================================================================
 
 def get_admin_main_menu_keyboard() -> ReplyKeyboardMarkup:
+    """
+    منوی اصلی ادمین – نسخه دو ستونه، تمیز و حرفه‌ای (مثل ابزارهای کمکی)
+    """
     keyboard = [
-        [KeyboardButton(translator.get("keyboards.admin_main_menu.manage_users"))],
-        [KeyboardButton(translator.get("keyboards.admin_main_menu.search_user")), KeyboardButton(translator.get("keyboards.admin_main_menu.notes_management"))],
-        [KeyboardButton(translator.get("keyboards.admin_main_menu.settings_and_tools"))],
-        [KeyboardButton(translator.get("keyboards.admin_main_menu.send_message")), KeyboardButton(translator.get("keyboards.admin_main_menu.customer_panel_view"))],
-        [KeyboardButton(translator.get("keyboards.admin_main_menu.guides_settings"))]
+        [
+            KeyboardButton(translator.get("keyboards.admin_main_menu.manage_users")),
+            KeyboardButton(translator.get("keyboards.admin_main_menu.search_user"))
+        ],
+        [
+            KeyboardButton(translator.get("keyboards.admin_main_menu.notes_management")),
+            KeyboardButton(translator.get("keyboards.admin_main_menu.settings_and_tools"))
+        ],
+        [
+            KeyboardButton(translator.get("keyboards.admin_main_menu.send_message")),
+            KeyboardButton(translator.get("keyboards.admin_main_menu.customer_panel_view"))
+        ],
+        [
+            KeyboardButton(translator.get("keyboards.admin_main_menu.guides_settings"))
+        ]
     ]
+
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 # --- ADD THIS NEW FUNCTION to shared/keyboards.py ---
@@ -74,26 +88,44 @@ def get_user_management_keyboard() -> ReplyKeyboardMarkup:
 
 def get_settings_and_tools_keyboard() -> ReplyKeyboardMarkup:
     keyboard = [
-        # --- FIX: All keys now use the 'keyboards.' namespace ---
         [KeyboardButton(_("keyboards.settings_and_tools.panel_management"))],
         [KeyboardButton(_("keyboards.settings_and_tools.bot_settings")), KeyboardButton(_("keyboards.settings_and_tools.financial_settings"))],
-        [KeyboardButton(_("keyboards.settings_and_tools.set_log_channel"))],
         [KeyboardButton(_("keyboards.settings_and_tools.helper_tools")), KeyboardButton(_("keyboards.settings_and_tools.bot_stats"))],
         [KeyboardButton(_("keyboards.settings_and_tools.back_to_main_menu"))]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 def get_helper_tools_keyboard() -> ReplyKeyboardMarkup:
+    """
+    منوی ابزارهای کمکی – طرح ۱: دو ستونی، مرتب و بسیار زیبا
+    """
     keyboard = [
-
-        [KeyboardButton(_("keyboards.helper_tools.daily_automation"))],
-        [KeyboardButton(_("keyboards.helper_tools.manage_admins"))],
-        [KeyboardButton(_("keyboards.helper_tools.set_forced_join_channel"))],
-        [KeyboardButton(_("keyboards.helper_tools.test_account_settings"))],
-        [KeyboardButton(_("keyboards.helper_tools.back_to_settings"))]
+        [
+            KeyboardButton(_("keyboards.helper_tools.daily_automation")),
+            KeyboardButton(_("keyboards.helper_tools.manage_admins"))
+        ],
+        [
+            KeyboardButton(_("keyboards.helper_tools.set_forced_join_channel")),
+            KeyboardButton(_("keyboards.helper_tools.test_account_settings"))
+        ],
+        [
+            KeyboardButton(_("keyboards.helper_tools.bot_texts_settings")),
+            KeyboardButton(_("keyboards.helper_tools.set_log_channel"))
+        ],
+        [
+            KeyboardButton(_("keyboards.helper_tools.back_to_settings"))
+        ]
     ]
+
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
+def get_bot_texts_keyboard() -> ReplyKeyboardMarkup:
+    """Keyboard for bot texts settings menu."""
+    keyboard = [
+        [KeyboardButton(_("keyboards.bot_texts.set_start_text"))],
+        [KeyboardButton(_("keyboards.helper_tools.back_to_helper_tools"))]
+    ]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 async def get_customer_main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
 

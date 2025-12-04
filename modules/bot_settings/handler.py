@@ -18,6 +18,7 @@ from .actions import (
     prompt_for_hours, prompt_for_gb, prompt_for_limit,
     toggle_sub_creation,
     process_and_save_value, back_to_management_menu,
+    show_bot_texts_menu, prompt_for_start_text, process_start_text, back_to_bot_texts_menu, GET_START_TEXT,
     
     ADMIN_TEST_ACCOUNT_MENU, GET_HOURS, GET_GB, GET_LIMIT
 )
@@ -80,6 +81,20 @@ def register(application: Application) -> None:
         ],
         conversation_timeout=300
     )
+    # Conversation for setting start text
+    start_text_conv = ConversationHandler(
+        entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.bot_texts.set_start_text")}$'), admin_only_conv(prompt_for_start_text))],
+        states={
+            GET_START_TEXT: [
+                MessageHandler(filters.Regex(f'^{_("keyboards.helper_tools.back_to_bot_texts")}$'), back_to_bot_texts_menu),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, process_start_text)
+            ]
+        },
+        fallbacks=[
+            CommandHandler('cancel', back_to_bot_texts_menu)
+        ],
+        conversation_timeout=300
+    )
 
     # This is the main conversation handler for the Test Account inline menu
     test_account_conv = ConversationHandler(
@@ -113,4 +128,6 @@ def register(application: Application) -> None:
     application.add_handler(test_account_conv, group=ADMIN_MAIN_MENU_GROUP)
     application.add_handler(forced_join_conv, group=ADMIN_MAIN_MENU_GROUP)
     application.add_handler(MessageHandler(filters.Regex(f'^{_("settings_and_tools.helper_tools")}$'), admin_only(show_helper_tools_menu)), group=ADMIN_MAIN_MENU_GROUP)
+    application.add_handler(MessageHandler(filters.Regex(f'^{_("keyboards.helper_tools.bot_texts_settings")}$'), admin_only(show_bot_texts_menu)), group=ADMIN_MAIN_MENU_GROUP)
+    application.add_handler(start_text_conv, group=ADMIN_MAIN_MENU_GROUP)
     application.add_handler(MessageHandler(filters.Regex(f'^{_("helper_tools.back_to_settings")}$'), admin_only(back_to_settings_menu)), group=ADMIN_MAIN_MENU_GROUP)
