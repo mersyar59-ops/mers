@@ -54,19 +54,29 @@ def generate_random_username(length=8):
 async def _get_api_for_panel(panel_id: int) -> Optional[PanelAPI]:
     """Factory function to create an API object for a given panel ID."""
     try:
-        panel = await crud_panel.get_panel_by_id(int(panel_id)) # Ensure int
-        if not panel: 
+        panel = await crud_panel.get_panel_by_id(int(panel_id))
+        if not panel:
             LOGGER.error(f"Panel with ID {panel_id} not found in DB.")
             return None
-            
-        # Check panel type case-insensitively
-        p_type = str(panel.panel_type.value).lower().strip()
-        
-        if p_type == "marzban":
-            credentials = {'api_url': panel.api_url, 'username': panel.username, 'password': panel.password}
+
+        credentials = {
+            'api_url': panel.api_url,
+            'username': panel.username,
+            'password': panel.password
+        }
+
+        if panel.panel_type == PanelType.MARZBAN:
             return MarzbanPanel(credentials)
-            
-        LOGGER.warning(f"Unsupported panel type: {p_type} for panel {panel_id}")
+
+        elif panel.panel_type == PanelType.ALIREZA:
+            from core.panel_api.xui import XUIPanel
+            return XUIPanel(credentials)
+
+        elif panel.panel_type == PanelType.PASARGUARD:
+            from core.panel_api.pasarguard import PasarGuardPanel
+            return PasarGuardPanel(credentials)
+
+        LOGGER.warning(f"Unsupported panel type: {panel.panel_type} for panel {panel_id}")
         return None
     except Exception as e:
         LOGGER.error(f"Error creating API for panel {panel_id}: {e}")
@@ -75,6 +85,7 @@ async def _get_api_for_panel(panel_id: int) -> Optional[PanelAPI]:
 async def add_user_to_panel_from_template(
     api: PanelAPI, panel_id: int, data_limit_gb: int, expire_days: int, username: Optional[str] = None, max_ips: Optional[int] = None
 ) -> Optional[Dict[str, Any]]:
+    
     template_config_obj = await crud_template.load_template_config(panel_id)
     if not template_config_obj or not template_config_obj.template_username:
         LOGGER.error("[Core Create User] Template user is not configured in the database.")
@@ -85,41 +96,129 @@ async def add_user_to_panel_from_template(
 
     data_limit = int(data_limit_gb * GB_IN_BYTES) if data_limit_gb > 0 else 0
 
-    on_hold_expire_duration = int(expire_days * 24 * 60 * 60) if expire_days > 0 else 0
-    
-    proxies_from_template = copy.deepcopy(template_config_obj.proxies or {})
-    for proto in ['vless', 'vmess']:
-        if proto in proxies_from_template and 'id' in proxies_from_template[proto]:
-            del proxies_from_template[proto]['id']
+    # دریافت نوع پنل
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    if not panel:
+        LOGGER.error(f"[Core Create User] Panel {panel_id} not found.")
+        return None
 
-    payload = {
-        "inbounds": template_config_obj.inbounds or {},
-        "expire": 0,  
-        "data_limit": data_limit,
-        "proxies": proxies_from_template,
-        "status": "on_hold",  
-        "on_hold_expire_duration": on_hold_expire_duration,  
-    }
-    
-    if max_ips is not None and max_ips > 0:
-        payload["on_hold_max_ips"] = max_ips
+    # ساخت payload بر اساس نوع پنل
+    if panel.panel_type == PanelType.MARZBAN:
+        # منطق مرزبان (بدون تغییر)
+        on_hold_expire_duration = int(expire_days * 24 * 60 * 60) if expire_days > 0 else 0
+        
+        proxies_from_template = copy.deepcopy(template_config_obj.proxies or {})
+        for proto in ['vless', 'vmess']:
+            if proto in proxies_from_template and 'id' in proxies_from_template[proto]:
+                del proxies_from_template[proto]['id']
 
-    current_username = base_username
-    for attempt in range(4):
-        payload["username"] = current_username
-        success, result = await api.create_user(payload)
+        payload = {
+            "inbounds": template_config_obj.inbounds or {},
+            "expire": 0,  
+            "data_limit": data_limit,
+            "proxies": proxies_from_template,
+            "status": "on_hold",  
+            "on_hold_expire_duration": on_hold_expire_duration,  
+        }
         
-        if success:
-            LOGGER.info(f"[Core Create User] Successfully created user '{current_username}' via API with on_hold status.")
-            return result
-        
-        if isinstance(result, str) and "already exists" in result:
-            current_username = f"{base_username}_{secrets.choice(string.digits)}{secrets.choice(string.digits)}"
-            continue
-        else:
-            LOGGER.error(f"[Core Create User] Failed to create user '{current_username}'. API response: {result}")
+        if max_ips is not None and max_ips > 0:
+            payload["on_hold_max_ips"] = max_ips
+
+        current_username = base_username
+        for attempt in range(4):
+            payload["username"] = current_username
+            success, result = await api.create_user(payload)
+            
+            if success:
+                LOGGER.info(f"[Core Create User] Successfully created user '{current_username}' via API with on_hold status.")
+                return result
+            
+            if isinstance(result, str) and "already exists" in result:
+                current_username = f"{base_username}_{secrets.choice(string.digits)}{secrets.choice(string.digits)}"
+                continue
+            else:
+                LOGGER.error(f"[Core Create User] Failed to create user '{current_username}'. API response: {result}")
+                return None
+        return None
+
+    elif panel.panel_type == PanelType.ALIREZA:
+            # منطق X-UI
+            xui_inbound_id = template_config_obj.xui_inbound_id
+            if not xui_inbound_id:
+                LOGGER.error("[Core Create User] X-UI inbound_id is not configured in template.")
+                return None
+
+            current_username = base_username
+            
+            # محاسبه زمان به ثانیه برای حالت "شروع از اولین اتصال"
+            on_hold_timeout = int(expire_days * 24 * 60 * 60) if expire_days > 0 else 0
+
+            for attempt in range(4):
+                payload = {
+                    "inbound_id": xui_inbound_id,
+                    "username": current_username,
+                    "data_limit_gb": data_limit_gb,
+                    "expire_days": expire_days,
+                    "enable": True,
+                    # ✨ فیلدهای جدید برای بنفش شدن (On Hold) در X-UI/Sanaei
+                    "reset": 0,
+                    "on_hold_timeout": on_hold_timeout,
+                    "status": "on_hold"
+                }
+
+                success, result = await api.create_user(payload)
+
+                if success:
+                    LOGGER.info(f"[Core Create User] Successfully created X-UI user '{current_username}'.")
+                    # اضافه کردن subscription_url
+                    if isinstance(result, dict) and result.get('sub_id'):
+                        result['subscription_url'] = api.get_subscription_url(result['sub_id'])
+                    return result
+
+                if isinstance(result, str) and "already exists" in result.lower():
+                    current_username = f"{base_username}_{secrets.choice(string.digits)}{secrets.choice(string.digits)}"
+                    continue
+                else:
+                    LOGGER.error(f"[Core Create User] Failed to create X-UI user '{current_username}'. API response: {result}")
+                    return None
             return None
-    return None
+
+    elif panel.panel_type == PanelType.PASARGUARD:
+        # منطق پاسارگاد
+        current_username = base_username
+        
+        # ✅ محاسبه on_hold_expire_duration (ثانیه)
+        on_hold_expire_duration = int(expire_days * 24 * 60 * 60) if expire_days > 0 else 0
+        
+        for attempt in range(4):
+            payload = {
+                "username": current_username,
+                "data_limit": data_limit,
+                "expire": 0,
+                "status": "on_hold",
+                "on_hold_expire_duration": on_hold_expire_duration,
+            }
+
+            success, result = await api.create_user(payload)
+
+            if success:
+                LOGGER.info(f"[Core Create User] Successfully created PasarGuard user '{current_username}' with on_hold status.")
+                # اضافه کردن subscription_url کامل
+                if isinstance(result, dict):
+                    sub_url = result.get('subscription_url', '')
+                    if sub_url and sub_url.startswith('/'):
+                        panel_obj = await crud_panel.get_panel_by_id(panel_id)
+                        if panel_obj:
+                            result['subscription_url'] = f"{panel_obj.api_url.rstrip('/')}{sub_url}"
+                return result
+
+            if isinstance(result, str) and "already exists" in result.lower():
+                current_username = f"{base_username}_{secrets.choice(string.digits)}{secrets.choice(string.digits)}"
+                continue
+            else:
+                LOGGER.error(f"[Core Create User] Failed to create PasarGuard user '{current_username}'. API response: {result}")
+                return None
+        return None
 
 async def _build_panel_selection_keyboard() -> Optional[InlineKeyboardMarkup]:
     from shared.translator import translator

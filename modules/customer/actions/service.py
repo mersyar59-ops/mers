@@ -35,16 +35,42 @@ ITEMS_PER_PAGE = 8
 
 async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
     """Factory to create an API object from a panel DB object."""
-    if panel.panel_type == PanelType.MARZBAN:
-        credentials = {'api_url': panel.api_url, 'username': panel.username, 'password': panel.password}
+    credentials = {
+        'api_url': panel.api_url,
+        'username': panel.username,
+        'password': panel.password,
+        'sub_port': getattr(panel, 'sub_port', None),      # ✅ اضافه شد
+        'sub_path': getattr(panel, 'sub_path', None),      # ✅ اضافه شد
+    }
+    
+    # تبدیل panel_type به string برای مقایسه
+    ptype = panel.panel_type if isinstance(panel.panel_type, str) else panel.panel_type.value
+    ptype = ptype.upper()
+    
+    if ptype == "MARZBAN":
+        from core.panel_api.marzban import MarzbanPanel
         return MarzbanPanel(credentials)
+    
+    elif ptype == "PASARGUARD":
+        from core.panel_api.pasarguard import PasarGuardPanel
+        return PasarGuardPanel(credentials)
+    
+    elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:  # ✅ اصلاح شد
+        from core.panel_api.xui import XUIPanel
+        return XUIPanel(credentials)
+    
+    LOGGER.warning(f"Panel type '{ptype}' is not yet supported in service.py")
     return None
+
 async def _get_api_for_user(marzban_username: str) -> Optional[PanelAPI]:
     """Finds which panel a user belongs to and returns an API object for it."""
     link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
     if not link or not link.panel:
         LOGGER.error(f"Could not find a panel for user '{marzban_username}'.")
         return None
+
+    return await _get_api_for_panel(link.panel)
+
     
     panel = link.panel
     if panel.panel_type == PanelType.MARZBAN:
@@ -117,10 +143,15 @@ async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
         # 2. Define a fast helper to fetch ONLY specific user data
         async def fetch_single_service(link):
-            if not link.panel: return None
+            if not link.panel:
+                LOGGER.warning(f"Link {link.marzban_username} has no panel associated.")
+                return {'unavailable': link.marzban_username, 'reason': 'no_panel'}
+            
             try:
                 api = await _get_api_for_panel(link.panel)
-                if not api: return None
+                if not api:
+                    LOGGER.warning(f"Could not create API for panel {link.panel.name}")
+                    return {'unavailable': link.marzban_username, 'reason': 'api_error'}
                 
                 # ✨ OPTIMIZATION: Get ONLY this user's data, not the whole list
                 user_data = await api.get_user_data(link.marzban_username)
@@ -128,36 +159,53 @@ async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 if user_data:
                     user_data['panel_name'] = link.panel.name
                     user_data['panel_id'] = link.panel.id
-                    # Ensure we have the correct username case from the link
                     user_data['username'] = link.marzban_username 
                     return user_data
                 else:
-                    # User returned None/Empty -> Likely deleted on panel
-                    return {'dead_link': link.marzban_username}
+                    # ✅ FIX: User not found in panel - mark as deleted, not unavailable
+                    return {'deleted_from_panel': link.marzban_username}
+                    
             except Exception as e:
                 LOGGER.warning(f"Failed to fetch service {link.marzban_username} from panel {link.panel.name}: {e}")
-                return None
+                # ✅ FIX: Connection error - don't delete the link!
+                return {'unavailable': link.marzban_username, 'reason': 'connection_error'}
 
         # 3. Execute all requests in parallel
         tasks = [fetch_single_service(link) for link in links]
         results = await asyncio.gather(*tasks)
         
         valid_accounts = []
-        dead_links = []
+        unavailable_accounts = []
+        deleted_accounts = []
 
         # 4. Process results
         for res in results:
-            if not res: continue
-            if 'dead_link' in res:
-                dead_links.append(res['dead_link'])
+            if not res:
+                continue
+            if 'unavailable' in res:
+                # ✅ FIX: Don't delete - just mark as unavailable
+                unavailable_accounts.append(res['unavailable'])
+            elif 'deleted_from_panel' in res:
+                # User was explicitly deleted from panel
+                deleted_accounts.append(res['deleted_from_panel'])
             else:
                 valid_accounts.append(res)
 
-        # 5. Clean up dead links (users deleted from panel but still in bot DB)
-        if dead_links:
-            LOGGER.info(f"Cleaning up {len(dead_links)} dead links for user {user_id}: {dead_links}")
-            for username in dead_links:
+        # 5. ✅ FIX: Only clean up accounts that are CONFIRMED deleted from panel
+        #    NOT accounts that are just temporarily unavailable
+        if deleted_accounts:
+            LOGGER.info(f"Cleaning up {len(deleted_accounts)} deleted accounts for user {user_id}: {deleted_accounts}")
+            for username in deleted_accounts:
                 await crud_marzban_link.delete_marzban_link(username)
+        
+        # ✅ FIX: Log unavailable accounts but DON'T delete them
+        if unavailable_accounts:
+            LOGGER.warning(f"Could not reach {len(unavailable_accounts)} accounts for user {user_id}: {unavailable_accounts}")
+        
+        # ✅ FIX: If all accounts are unavailable (not deleted), show error message
+        if not valid_accounts and unavailable_accounts:
+            await loading_message.edit_text(_("customer.customer_service.panel_connection_error"))
+            return ConversationHandler.END
         
         if not valid_accounts:
             await loading_message.edit_text(_("customer.customer_service.no_valid_service_found"))
@@ -170,7 +218,6 @@ async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         final_accounts = []
         for i, acc in enumerate(valid_accounts):
             note = notes[i]
-            # If it's a test account, skip it (or handle accordingly)
             if note and note.is_test_account:
                 continue
             final_accounts.append(acc)

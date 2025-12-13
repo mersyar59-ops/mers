@@ -21,3 +21,5 @@ __pycache__/
 bot_status.json
 bot_persistence.pickle
 *.session
+
+tests/

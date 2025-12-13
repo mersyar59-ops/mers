@@ -1,4 +1,4 @@
-# FILE: modules/customer/actions/test_account.py (FULLY REWRITTEN FOR MULTI-PANEL AND STABILITY)
+# FILE: modules/customer/actions/test_account.py (FULLY REWRITTEN & FIXED)
 import random
 import logging
 import qrcode
@@ -29,6 +29,9 @@ from shared.keyboards import get_connection_guide_keyboard
 from shared.auth import is_user_admin
 from core.panel_api.base import PanelAPI
 from core.panel_api.marzban import MarzbanPanel
+# ✨ اضافه شدن ایمپورت‌های جدید برای پشتیبانی از پنل‌های دیگر
+from core.panel_api.pasarguard import PasarGuardPanel
+from core.panel_api.xui import XUIPanel
 
 LOGGER = logging.getLogger(__name__)
 
@@ -37,12 +40,31 @@ ASK_USERNAME = 0
 
 
 async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
-    """Helper factory to create an API object from a panel DB object."""
-    # اصلاح شده: استفاده از PanelType.MARZBAN برای مقایسه دقیق
-    if panel.panel_type == PanelType.MARZBAN:
-        credentials = {'api_url': panel.api_url, 'username': panel.username, 'password': panel.password}
-        return MarzbanPanel(credentials)
-    return None
+    """Factory function to create an API object for a given panel DB object."""
+    try:
+        credentials = {
+            'api_url': panel.api_url,
+            'username': panel.username,
+            'password': panel.password
+        }
+
+        # ✨ پشتیبانی کامل از همه پنل‌ها
+        if panel.panel_type == PanelType.MARZBAN:
+            return MarzbanPanel(credentials)
+        
+        elif panel.panel_type == PanelType.PASARGUARD:
+            return PasarGuardPanel(credentials)
+            
+        elif panel.panel_type == PanelType.ALIREZA: # همان X-UI
+            return XUIPanel(credentials)
+            
+        else:
+            LOGGER.warning(f"Unsupported panel type in test account: {panel.panel_type}")
+            return None
+
+    except Exception as e:
+        LOGGER.error(f"Error creating API object for panel {panel.name}: {e}")
+        return None
 
 
 async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
@@ -78,7 +100,7 @@ async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
         reason = ""
         
         # DEBUG LOG
-        LOGGER.info(f"[DEBUG CLEANUP] username={marzban_username}, status={user_data.get('status') if user_data else 'NO_DATA'}, expire={user_data.get('expire') if user_data else 'N/A'}, on_hold_expire_duration={user_data.get('on_hold_expire_duration') if user_data else 'N/A'}, created_at={user_data.get('created_at') if user_data else 'N/A'}")
+        LOGGER.info(f"[DEBUG CLEANUP] username={marzban_username}, status={user_data.get('status') if user_data else 'NO_DATA'}, expire={user_data.get('expire') if user_data else 'N/A'}")
         
         if not user_data:
             should_delete = True
@@ -106,9 +128,13 @@ async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
                 if on_hold_duration > 0 and created_at_str:
                     try:
                         # Parse created_at and add UTC timezone if missing
-                        created_at = datetime.datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
-                        if created_at.tzinfo is None:
-                            created_at = created_at.replace(tzinfo=datetime.timezone.utc)
+                        # برخی پنل‌ها created_at را به صورت timestamp عدد می‌دهند
+                        if isinstance(created_at_str, (int, float)):
+                            created_at = datetime.datetime.fromtimestamp(created_at_str, tz=datetime.timezone.utc)
+                        else:
+                            created_at = datetime.datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
+                            if created_at.tzinfo is None:
+                                created_at = created_at.replace(tzinfo=datetime.timezone.utc)
                         
                         expire_time = created_at + datetime.timedelta(seconds=on_hold_duration)
                         now_utc = datetime.datetime.now(datetime.timezone.utc)
@@ -133,7 +159,7 @@ async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
             # حذف اکانت از پنل
             success, message = await api.delete_user(marzban_username)
             
-            if success or ("User not found" in str(message)):
+            if success or ("User not found" in str(message) or "not found" in str(message).lower()):
                 # تمیزکاری دیتابیس
                 await crud_marzban_link.delete_marzban_link(marzban_username)
                 await crud_user_note.delete_user_note(marzban_username)
@@ -147,10 +173,13 @@ async def _cleanup_test_account_job(context: ContextTypes.DEFAULT_TYPE):
                     reason=reason  # اضافه کردن دلیل
                 )
                 
-                await context.bot.send_message(
-                    chat_id=chat_id, text=message_text,
-                    parse_mode=ParseMode.HTML, reply_markup=keyboard
-                )
+                try:
+                    await context.bot.send_message(
+                        chat_id=chat_id, text=message_text,
+                        parse_mode=ParseMode.HTML, reply_markup=keyboard
+                    )
+                except Exception as e:
+                    LOGGER.warning(f"Could not send expiry message to user {chat_id}: {e}")
                 
                 LOGGER.info(f"Successfully cleaned up test account '{marzban_username}'. Reason: {reason}")
             else:
@@ -213,38 +242,47 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
     user = update.effective_user
     base_username = update.message.text.strip()
     
+    # اعتبارسنجی نام کاربری
     if not base_username or ' ' in base_username or not re.match(r"^[a-zA-Z0-9_]+$", base_username):
         await update.message.reply_text(translator.get("customer.test_account.invalid_username"))
         return ASK_USERNAME
 
     final_username = f"{base_username}test"
 
+    # دریافت پنل‌های فعال برای تست
     active_test_panels = await crud_panel.get_active_test_panels()
     if not active_test_panels:
         await update.message.reply_text(translator.get("customer.test_account.not_available_now"))
         return ConversationHandler.END
 
-    # Select one panel randomly from the active ones
+    # انتخاب تصادفی یک پنل
     panel_for_test = random.choice(active_test_panels)
     panel_name_for_log = panel_for_test.name
+    
+    # ساخت آبجکت API
     api = await _get_api_for_panel(panel_for_test)
     if not api:
         await update.message.reply_text(translator.get('marzban.marzban_add_user.error_generic'))
+        LOGGER.error(f"Failed to create API for panel {panel_for_test.name} (Type: {panel_for_test.panel_type})")
         return ConversationHandler.END
 
-    existing_user = await api.get_user_data(final_username)
-    if existing_user:
-        await update.message.reply_text(
-            translator.get("customer.test_account.username_taken", final_username=final_username),
-            parse_mode=ParseMode.MARKDOWN
-        )
-        return ASK_USERNAME
+    # بررسی تکراری بودن نام کاربری
+    try:
+        existing_user = await api.get_user_data(final_username)
+        if existing_user:
+            await update.message.reply_text(
+                translator.get("customer.test_account.username_taken", final_username=final_username),
+                parse_mode=ParseMode.MARKDOWN
+            )
+            return ASK_USERNAME
+    except Exception as e:
+        LOGGER.warning(f"Error checking existing user on panel {panel_for_test.name}: {e}")
+        # ادامه می‌دهیم، شاید خطا موقت باشد
 
     processing_message = await update.message.reply_text(translator.get("customer.test_account.processing"))
 
     bot_settings = await crud_bot_setting.load_bot_settings()
     
-    # ✨ FIX: Provide default values and validate them to prevent 'None' error
     try:
         hours = float(bot_settings.get('test_account_hours', 3.0))
         gb = float(bot_settings.get('test_account_gb', 1.0))
@@ -256,6 +294,7 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
         
     days_from_hours = hours / 24
 
+    # ساخت کاربر با استفاده از تابع مشترک (که حالا از همه پنل‌ها پشتیبانی می‌کند)
     try:
         new_user_data = await add_user_to_panel_from_template(
             api=api, 
@@ -265,20 +304,21 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
             username=final_username
         )
     except Exception as e:
-        LOGGER.error(f"Failed to create user from template on panel {panel_for_test.name}: {e}")
+        LOGGER.error(f"Failed to create user from template on panel {panel_for_test.name}: {e}", exc_info=True)
         new_user_data = None
 
     if not new_user_data:
         await processing_message.edit_text(translator.get("customer.test_account.api_failed"))
-        await send_log(bot=context.bot, text=f"🔴 API Error for Test Account\nUser: {user.id}\nUsername: `{final_username}`")
+        await send_log(bot=context.bot, text=f"🔴 API Error for Test Account\nUser: {user.id}\nUsername: `{final_username}`\nPanel: {panel_name_for_log}")
         return ConversationHandler.END
 
-    # --- Process successful creation ---
-    marzban_username = new_user_data['username']
+    # --- پردازش نتیجه موفقیت‌آمیز ---
+    marzban_username = new_user_data.get('username', final_username)
     sub_link = new_user_data.get("subscription_url", "N/A")
     all_links = new_user_data.get("links", [])
     expire_timestamp = new_user_data.get('expire')
 
+    # ذخیره در دیتابیس
     await crud_user.increment_user_test_account_count(user.id)
     await crud_marzban_link.create_or_update_link(marzban_username, user.id, panel_for_test.id)
     await crud_bot_managed_user.add_to_managed_list(marzban_username)
@@ -287,14 +327,12 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
         data_limit_gb=gb, price=0, is_test_account=True
     )
     
-    # Schedule cleanup job
+    # زمان‌بندی حذف خودکار
     if context.job_queue:
         try:
-            # For on_hold users, expire is 0, so we calculate from hours
             if expire_timestamp and expire_timestamp > 0:
                 cleanup_time = datetime.datetime.fromtimestamp(expire_timestamp, tz=datetime.timezone.utc)
             else:
-                # Calculate cleanup time from hours setting
                 cleanup_time = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(hours=hours)
             
             context.job_queue.run_once(
@@ -311,18 +349,19 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
         except Exception as e:
             LOGGER.error(f"CRITICAL: Failed to schedule cleanup job for '{marzban_username}': {e}", exc_info=True)
     
+    # ارسال پیام به کاربر
     caption_text = translator.get(
         "customer.test_account.success_v2", 
         hours=hours, 
         gb=gb, 
         username=f"<code>{html.escape(marzban_username)}</code>",
-        panel_name=f"<b>{html.escape(panel_name_for_log)}</b>" # ✨ ADD THIS
+        panel_name=f"<b>{html.escape(panel_name_for_log)}</b>"
     )
     caption_text += f"\n\n<code>{html.escape(sub_link)}</code>"
     reply_markup = get_connection_guide_keyboard()
     
     qr_code_image = None
-    if "N/A" not in sub_link:
+    if sub_link and sub_link != "N/A":
         try:
             img = qrcode.make(sub_link)
             buffer = io.BytesIO()
@@ -346,14 +385,15 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
             parse_mode=ParseMode.HTML, disable_web_page_preview=True
         )
 
+    # لاگ ادمین
     user_is_admin = await is_user_admin(user.id)
     admin_flag = " (Admin)" if user_is_admin else ""
     log_message = (
         f"🧪 *Test Account Created*{admin_flag}\n\n"
         f"👤 **User:** {user.mention_html()}\n"
         f"🆔 **ID:** `{user.id}`\n"
-        f"🤖 **Marzban User:** `{marzban_username}`\n"
-        f"🖥️ **Panel:** `{panel_name_for_log}`" # ✨ ADD THIS LINE
+        f"🤖 **Account:** `{marzban_username}`\n"
+        f"🖥️ **Panel:** `{panel_name_for_log}`"
     )
     await send_log(bot=context.bot, text=log_message, parse_mode=ParseMode.HTML)
 

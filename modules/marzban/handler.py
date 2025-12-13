@@ -31,7 +31,7 @@ async def universal_exit_handler(update: Update, context: ContextTypes.DEFAULT_T
         translator.get("keyboards.general.cancel"),
         translator.get("keyboards.keyboard.cancel"),
         translator.get("keyboards.buttons.cancel"),
-        translator.get("keyboards.user_management.back_to_main_menu"),
+        
         '/cancel'
     ]
 

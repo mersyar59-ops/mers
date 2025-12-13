@@ -16,10 +16,6 @@ LOGGER = logging.getLogger(__name__)
 
 
 async def get_api_for_panel(panel: PanelCredential) -> Optional[PanelAPI]:
-    """
-    Main factory to create an API object from a panel database object.
-    This is the central point for handling different panel types.
-    """
     if not panel:
         return None
 
@@ -29,11 +25,23 @@ async def get_api_for_panel(panel: PanelCredential) -> Optional[PanelAPI]:
         'password': panel.password
     }
 
-    if panel.panel_type.value == "marzban":
+    ptype = panel.panel_type.value.upper()
+
+    if ptype == "MARZBAN":
         return MarzbanPanel(credentials)
-    
-    elif panel.panel_type.value == "x-ui":
+    elif ptype == "X-UI":
         return XUIPanel(credentials)
+    elif ptype == "PASARGUARD":  # ✅
+        from core.panel_api.pasarguard import PasarGuardPanel
+        return PasarGuardPanel(credentials)
+
+    LOGGER.warning(
+        f"Attempted to create an API object for an unsupported panel type: '{panel.panel_type.value}'"
+    )
+    return None
+
+
+
         
     # In the future, you can add other panel types here:
     # elif panel.panel_type.value == "pasargad":

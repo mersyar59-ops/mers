@@ -24,36 +24,39 @@ _load_env()
 def get_database_url() -> str:
     """
     Returns the ASYNCHRONOUS database URL for the main application (using aiomysql).
+    حالا پورت رو هم می‌خونه!
     """
-    # Using 'DB_PASSWORD' to match your .env file
-    db_vars = {
-        "DB_USER": os.getenv("DB_USER"),
-        "DB_PASS": os.getenv("DB_PASSWORD"), 
-        "DB_HOST": os.getenv("DB_HOST"),
-        "DB_NAME": os.getenv("DB_NAME")
-    }
+    db_user = os.getenv("DB_USER")
+    db_pass = os.getenv("DB_PASSWORD", "")
+    db_host = os.getenv("DB_HOST", "127.0.0.1")
+    db_port = os.getenv("DB_PORT", "3306")  # ← این خط جدید اضافه شد
+    db_name = os.getenv("DB_NAME")
 
-    missing_vars = [key for key, value in db_vars.items() if value is None]
+    missing_vars = [var for var, val in {
+        "DB_USER": db_user,
+        "DB_NAME": db_name
+    }.items() if not val]
+
     if missing_vars:
         raise ValueError(f"Database env variables not set for application: {', '.join(missing_vars)}")
-        
-    return f"mysql+aiomysql://{db_vars['DB_USER']}:{db_vars['DB_PASS']}@{db_vars['DB_HOST']}/{db_vars['DB_NAME']}"
+
+    # پورت رو به URL اضافه می‌کنیم
+    return f"mysql+aiomysql://{db_user}:{db_pass}@{db_host}:{db_port}/{db_name}"
 
 
 def get_sync_database_url() -> str:
-    """
-    Returns the SYNCHRONOUS database URL for Alembic (using pymysql).
-    """
-    # Using 'DB_PASSWORD' to match your .env file
-    db_vars = {
-        "DB_USER": os.getenv("DB_USER"),
-        "DB_PASS": os.getenv("DB_PASSWORD"),
-        "DB_HOST": os.getenv("DB_HOST"),
-        "DB_NAME": os.getenv("DB_NAME")
-    }
+    db_user = os.getenv("DB_USER")
+    db_pass = os.getenv("DB_PASSWORD", "")
+    db_host = os.getenv("DB_HOST", "127.0.0.1")
+    db_port = os.getenv("DB_PORT", "3306")  # ← این خط جدید
+    db_name = os.getenv("DB_NAME")
 
-    missing_vars = [key for key, value in db_vars.items() if value is None]
+    missing_vars = [var for var, val in {
+        "DB_USER": db_user,
+        "DB_NAME": db_name
+    }.items() if not val]
+
     if missing_vars:
         raise ValueError(f"Database env variables not set for Alembic: {', '.join(missing_vars)}")
-        
-    return f"mysql+pymysql://{db_vars['DB_USER']}:{db_vars['DB_PASS']}@{db_vars['DB_HOST']}/{db_vars['DB_NAME']}"
+
+    return f"mysql+pymysql://{db_user}:{db_pass}@{db_host}:{db_port}/{db_name}"

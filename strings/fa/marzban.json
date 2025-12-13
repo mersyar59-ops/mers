@@ -17,7 +17,7 @@
     "all_users_list_title": "👥 لیست کامل کاربران:",
     "no_warning_users": "✅ هیچ کاربر نیازمند توجهی یافت نشد.",
     "no_users_in_panel": "هیچ کاربری در پنل یافت نشد.",
-    "panel_connection_error": "❌ خطا در ارتباط با سرور مرzبان.",
+    "panel_connection_error": "❌ خطا در ارتباط با پنل.",
     "page_title": "{title} (صفحه {page})",
     "list_display_error": "❌ خطایی در نمایش لیست کاربران رخ داد. لطفاً لاگ‌ها را بررسی کنید.",
     "user_not_found": "❌ خطا: کاربر یافت نشد.",

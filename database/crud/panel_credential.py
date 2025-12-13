@@ -174,3 +174,44 @@ async def get_active_test_panels() -> List[PanelCredential]:
         stmt = select(PanelCredential).where(PanelCredential.is_test_panel == True)
         result = await session.execute(stmt)
         return list(result.scalars().all())
+# --- اضافه کن به انتهای فایل ---
+
+async def toggle_visibility(panel_id: int) -> Optional[bool]:
+    """
+    تغییر وضعیت نمایش پنل به کاربران.
+    برمی‌گرداند: وضعیت جدید یا None در صورت خطا.
+    """
+    async with get_session() as session:
+        try:
+            panel = await session.get(PanelCredential, panel_id)
+            if not panel:
+                return None
+            
+            new_status = not panel.is_visible
+            
+            stmt = (
+                update(PanelCredential)
+                .where(PanelCredential.id == panel_id)
+                .values(is_visible=new_status)
+            )
+            await session.execute(stmt)
+            await session.commit()
+            
+            _invalidate_cache()
+            return new_status
+        except Exception as e:
+            await session.rollback()
+            LOGGER.error(f"Failed to toggle visibility for panel ID {panel_id}: {e}", exc_info=True)
+            return None
+
+
+async def get_visible_panels() -> List[PanelCredential]:
+    """
+    دریافت پنل‌هایی که برای کاربران قابل نمایش هستند.
+    """
+    async with get_session() as session:
+        stmt = select(PanelCredential).where(
+            PanelCredential.is_visible == True
+        ).order_by(PanelCredential.name)
+        result = await session.execute(stmt)
+        return list(result.scalars().all())

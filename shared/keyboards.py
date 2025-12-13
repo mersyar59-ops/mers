@@ -65,14 +65,21 @@ async def get_panel_selection_keyboard() -> ReplyKeyboardMarkup:
 
 # ADD THIS NEW FUNCTION
 def get_panel_type_selection_keyboard() -> InlineKeyboardMarkup:
-    """Creates the InlineKeyboardMarkup for selecting a panel type to add."""
     keyboard = [
-        [InlineKeyboardButton("M A R Z B A N", callback_data="add_panel_type_marzban")],
-        # Add other panel types here in the future
-        # [InlineKeyboardButton("X - U I", callback_data="add_panel_type_xui")],
-        [InlineKeyboardButton(_("buttons.cancel"), callback_data="cancel_add_panel")]
+        [
+            InlineKeyboardButton("MARZBAN", callback_data="add_panel_type_marzban"),
+            InlineKeyboardButton("ALIREZA", callback_data="add_panel_type_alireza")
+        ],
+        [
+            InlineKeyboardButton("SANAEI", callback_data="add_panel_type_sanaei"),
+            InlineKeyboardButton("PASARGUARD", callback_data="add_panel_type_pasarguard")
+        ],
+        [InlineKeyboardButton(translator.get("buttons.cancel"), callback_data="cancel_add_panel")]
     ]
     return InlineKeyboardMarkup(keyboard)
+
+
+
 
 
 def get_user_management_keyboard() -> ReplyKeyboardMarkup:

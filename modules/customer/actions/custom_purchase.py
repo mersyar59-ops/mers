@@ -4,7 +4,7 @@ import re
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler, CallbackQueryHandler, MessageHandler, filters
 from telegram.constants import ParseMode
-
+from shared import panel_utils  
 from . import panel, service, guide
 from database.crud import volumetric_tier as crud_volumetric
 from database.crud import financial_setting as crud_financial
@@ -29,25 +29,31 @@ CANCEL_BUTTON = InlineKeyboardButton(_("buttons.cancel_custom_plan"), callback_d
 
 async def _build_panel_selection_keyboard() -> Optional[InlineKeyboardMarkup]:
     """Builds an inline keyboard for active panel selection by customers."""
-    panels = await crud_panel.get_all_panels()
+    panels = await crud_panel.get_visible_panels()
     if not panels:
         return None
     keyboard = [[InlineKeyboardButton(p.name, callback_data=f"cp_select_panel_{p.id}")] for p in panels]
     keyboard.append([CANCEL_BUTTON])
     return InlineKeyboardMarkup(keyboard)
 
+
 async def _get_user_from_all_panels(username: str) -> Optional[Dict[str, Any]]:
-    """Checks for a user's existence across all panels."""
-    all_panels = await crud_panel.get_all_panels()
+    """Checks for a user's existence across all panels (هر نوع پنل)."""
+    all_panels = await crud_panel.get_visible_panels()
     for panel in all_panels:
-        # For now, we only support Marzban. In future, you would check panel.panel_type
-        credentials = {'api_url': panel.api_url, 'username': panel.username, 'password': panel.password}
-        api = MarzbanPanel(credentials)
-        user_data = await api.get_user_data(username)
+        api = await panel_utils._get_api_for_panel(panel)
+        if not api:
+            continue
+        try:
+            user_data = await api.get_user_data(username)
+        except Exception:
+            continue
         if user_data:
-            return user_data # Return as soon as user is found on any panel
+            # می‌توانی در صورت نیاز panel_id هم اضافه کنی
+            user_data["panel_id"] = panel.id
+            return user_data
     return None
-# --- END ---
+
 
 async def start_custom_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     financial_settings = await crud_financial.load_financial_settings()
@@ -118,17 +124,49 @@ async def select_panel_and_ask_username(update: Update, context: ContextTypes.DE
     return ASK_USERNAME
 
 async def get_username_and_ask_volume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    LOGGER.info("custom_purchase: get_username_and_ask_volume called")
     username_input = update.message.text.strip()
+    LOGGER.info(f"custom_purchase: raw username_input = {username_input!r}")
+
     if not re.match(USERNAME_PATTERN, username_input):
+        LOGGER.info("custom_purchase: username invalid by regex")
         await update.message.reply_text(_("custom_purchase.username_invalid"))
         return ASK_USERNAME
+
     username_to_check = normalize_username(username_input)
-    existing_user = await _get_user_from_all_panels(username_to_check)
-    if existing_user and "error" not in existing_user:
+    LOGGER.info(f"custom_purchase: normalized username = {username_to_check!r}")
+
+    plan_panel_id = context.user_data.get("custom_plan", {}).get("panel_id")
+    LOGGER.info(f"custom_purchase: plan_panel_id = {plan_panel_id}")
+
+    existing_user = None
+    if plan_panel_id:
+        panel = await crud_panel.get_panel_by_id(plan_panel_id)
+        api = await panel_utils._get_api_for_panel(panel) if panel else None
+        LOGGER.info(f"custom_purchase: api resolved = {bool(api)}")
+        if api:
+            try:
+                existing_user = await api.get_user_data(username_to_check)
+                LOGGER.info(f"custom_purchase: existing_user response = {existing_user}")
+            except Exception as e:
+                LOGGER.warning(f"custom_purchase: error checking existing user on panel {plan_panel_id}: {e}")
+                existing_user = None
+    else:
+        LOGGER.info("custom_purchase: no panel_id, falling back to _get_user_from_all_panels")
+        existing_user = await _get_user_from_all_panels(username_to_check)
+
+    if isinstance(existing_user, dict) and "error" not in existing_user:
+        LOGGER.info("custom_purchase: username already taken")
         await update.message.reply_text(_("custom_purchase.username_taken"))
         return ASK_USERNAME
-    context.user_data['custom_plan']['username'] = username_to_check
-    user_message = _("custom_purchase.step2_ask_volume", username=f"`{username_to_check}`", min_volume=MIN_VOLUME_GB, max_volume=MAX_VOLUME_GB)
+
+    LOGGER.info("custom_purchase: username free, asking for volume")
+    context.user_data.setdefault('custom_plan', {})['username'] = username_to_check
+
+    user_message = _("custom_purchase.step2_ask_volume",
+                     username=f"`{username_to_check}`",
+                     min_volume=MIN_VOLUME_GB,
+                     max_volume=MAX_VOLUME_GB)
     await update.message.reply_text(user_message, parse_mode=ParseMode.MARKDOWN)
     return ASK_VOLUME
 

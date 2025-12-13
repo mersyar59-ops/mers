@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 from decimal import Decimal
 from database.models.panel_credential import PanelType
-
+from shared.panel_utils import _get_api_for_panel as _get_api_for_panel_by_obj
 from database.crud import (
     pending_invoice as crud_invoice,
     marzban_link as crud_marzban_link,
@@ -36,11 +36,36 @@ async def _get_api_for_panel(panel_id: int) -> Optional[PanelAPI]:
         LOGGER.error(f"Panel with ID {panel_id} not found.")
         return None
     
-    if panel.panel_type == PanelType.MARZBAN:
-        credentials = {'api_url': panel.api_url, 'username': panel.username, 'password': panel.password}
+    credentials = {
+        'api_url': panel.api_url,
+        'username': panel.username,
+        'password': panel.password,
+        'sub_port': panel.sub_port,      # ✅ اضافه شد
+        'sub_path': panel.sub_path,      # ✅ اضافه شد
+    }
+    
+    # تبدیل panel_type به string برای مقایسه
+    ptype = panel.panel_type if isinstance(panel.panel_type, str) else panel.panel_type.value
+    ptype = ptype.upper()
+    
+    if ptype == "MARZBAN":
+        from core.panel_api.marzban import MarzbanPanel
         return MarzbanPanel(credentials)
     
-    LOGGER.warning(f"Panel type '{panel.panel_type.value}' is not yet supported.")
+    elif ptype == "PASARGUARD":
+        from core.panel_api.pasarguard import PasarGuardPanel
+        return PasarGuardPanel(credentials)
+    
+    elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:  # ✅ اصلاح شد
+        from core.panel_api.xui import XUIPanel
+        return XUIPanel(credentials)
+    
+    elif ptype == "MARZNESHIN":
+        # TODO: پیاده‌سازی در آینده
+        LOGGER.warning(f"Panel type 'MARZNESHIN' is not yet implemented.")
+        return None
+    
+    LOGGER.warning(f"Panel type '{ptype}' is not supported.")
     return None
 
 async def _get_api_for_user(marzban_username: str) -> Optional[PanelAPI]:
@@ -153,13 +178,18 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
 
     try:
         subscription_url = new_user_data.get('subscription_url')
+
         if subscription_url:
+            # اگر فقط مسیر /sub/... است، دامنه پنل را اضافه کن
+            if subscription_url.startswith("/") and not subscription_url.startswith("http"):
+                base = panel.api_url.rstrip("/")
+                subscription_url = f"{base}{subscription_url}"
+
             qr_image = qrcode.make(subscription_url)
             bio = io.BytesIO(); bio.name = 'qrcode.png'; qr_image.save(bio, 'PNG'); bio.seek(0)
-            
+
             volume_text = _("marzban_display.unlimited") if plan_type == "unlimited" else f"{data_limit_gb} گیگابایت"
             user_limit_text = _("financials_payment.user_creation_success_message_ips", ips=max_ips) if max_ips else ""
-            
             caption = _("financials_payment.user_creation_success_message_title")
             caption += _("financials_payment.user_creation_success_message_location", location=f"*{panel_name}*")
             caption += _("financials_payment.user_creation_success_message_username", username=f"`{marzban_username}`")
@@ -169,9 +199,15 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
             caption += f"\n`{subscription_url}`\n"
             caption += _("financials_payment.user_creation_success_link_guide")
             caption += _("financials_payment.user_creation_success_qr_guide")
-            
-            # ✨ FIX: Added reply_markup
-            await context.bot.send_photo(chat_id=customer_id, photo=bio, caption=caption, parse_mode=ParseMode.MARKDOWN, reply_markup=customer_keyboard)
+
+            await context.bot.send_photo(
+                chat_id=customer_id,
+                photo=bio,
+                caption=caption,
+                parse_mode=ParseMode.MARKDOWN,
+                reply_markup=customer_keyboard,
+            )
+
         else:
             # ✨ FIX: Added reply_markup
             await context.bot.send_message(customer_id, _("financials_payment.user_creation_fallback_message", username=f"`{marzban_username}`"), parse_mode=ParseMode.MARKDOWN, reply_markup=customer_keyboard)

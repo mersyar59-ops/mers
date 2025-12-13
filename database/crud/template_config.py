@@ -1,9 +1,8 @@
-# --- START: Replace entire file database/crud/template_config.py ---
+# database/crud/template_config.py
 import logging
 from typing import Dict, Any, Optional
 
 from sqlalchemy import select, delete
-from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 
 from ..engine import get_session
@@ -26,22 +25,21 @@ async def load_template_config(panel_id: int) -> Optional[TemplateConfig]:
 async def save_template_config(panel_id: int, config_data: Dict[str, Any]) -> bool:
     """
     Saves or updates the template config for a specific panel.
-    It first tries to delete any existing config for the panel, then inserts the new one.
-    This approach is simpler and safer than ON DUPLICATE KEY UPDATE with a composite key.
     """
     async with get_session() as session:
         try:
-            # First, delete any existing template for this panel to ensure a clean slate.
+            # Delete existing template for this panel
             await session.execute(
                 delete(TemplateConfig).where(TemplateConfig.panel_id == panel_id)
             )
 
-            # Now, insert the new template configuration.
+            # Insert new template configuration
             new_config = TemplateConfig(
                 panel_id=panel_id,
                 template_username=config_data["template_username"],
                 proxies=config_data.get("proxies"),
-                inbounds=config_data.get("inbounds")
+                inbounds=config_data.get("inbounds"),
+                xui_inbound_id=config_data.get("xui_inbound_id"),  # ✅ اضافه شد
             )
             session.add(new_config)
             
@@ -49,13 +47,10 @@ async def save_template_config(panel_id: int, config_data: Dict[str, Any]) -> bo
             LOGGER.info(f"Successfully saved template config for panel_id: {panel_id}")
             return True
         except IntegrityError as e:
-            # This might happen if the panel_id doesn't exist in the parent table.
             await session.rollback()
-            LOGGER.error(f"IntegrityError saving template for panel_id {panel_id}. Does the panel exist? Error: {e}")
+            LOGGER.error(f"IntegrityError saving template for panel_id {panel_id}: {e}")
             return False
         except Exception as e:
             await session.rollback()
             LOGGER.error(f"Failed to save template config for panel_id {panel_id}: {e}", exc_info=True)
             return False
-
-# --- END: Replacement ---

@@ -7,6 +7,7 @@ import jdatetime
 from telegram.ext import ContextTypes, Application
 from telegram.constants import ParseMode
 from telegram import InlineKeyboardMarkup, InlineKeyboardButton
+from shared.panel_utils import safe_timestamp_to_datetime
 
 # Use the correct, panel-aware functions and helpers
 from shared import panel_utils
@@ -161,7 +162,11 @@ async def check_users_for_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                 continue
 
             if expire_ts := panel_user.get('expire'):
-                expire_date = datetime.datetime.fromtimestamp(expire_ts)
+                expire_date = safe_timestamp_to_datetime(expire_ts)
+                if expire_date is None:
+                    LOGGER.warning(f"Skipping user due to invalid expire_ts: {expire_ts!r}")
+                    continue
+
                 now = datetime.datetime.now()
                 
                 days_left = (expire_date - now).days
@@ -209,7 +214,9 @@ async def check_users_for_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
 
             is_expiring, is_low_data, expire_date = False, False, None
             if expire_ts := panel_user.get('expire'):
-                expire_date = datetime.datetime.fromtimestamp(expire_ts)
+                expire_date = safe_timestamp_to_datetime(expire_ts)
+                if expire_date is None:
+                    continue
                 if datetime.datetime.now() < expire_date < (datetime.datetime.now() + datetime.timedelta(days=days_threshold)):
                     is_expiring = True
             
@@ -260,8 +267,12 @@ async def check_users_for_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         if total_expiring:
             report_parts.append(translator.get("reminder_jobs.admin_report_expiring_users_title"))
             for u in total_expiring:
-                time_left = datetime.datetime.fromtimestamp(u['expire']) - datetime.datetime.now()
-                reason = translator.get("reminder_jobs.admin_report_expiring_reason", days=time_left.days + 1)
+                expire_date = safe_timestamp_to_datetime(u['expire'])
+                if expire_date is None:
+                    reason = "تاریخ انقضا نامعتبر یا حذف شده"
+                else:
+                    time_left = expire_date - datetime.datetime.now()
+                    reason = translator.get("reminder_jobs.admin_report_expiring_reason", days=time_left.days + 1)
                 report_parts.append(format_user_line(u, reason))
         if total_low_data:
             report_parts.append(translator.get("reminder_jobs.admin_report_low_data_users_title"))
@@ -320,7 +331,9 @@ async def auto_delete_expired_users(context: ContextTypes.DEFAULT_TYPE) -> None:
             # Check expire timestamp + grace period
             expire_ts = user.get('expire')
             if expire_ts and expire_ts > 0:
-                expire_date = datetime.datetime.fromtimestamp(expire_ts)
+                expire_date = safe_timestamp_to_datetime(expire_ts)
+                if expire_date is None:
+                    continue
                 if datetime.datetime.now() > (expire_date + grace_period):
                     LOGGER.info(f"User '{username}' on panel '{panel.name}' is expired for more than {grace_days} days. Deleting...")
                     success, _ = await api.delete_user(username)
