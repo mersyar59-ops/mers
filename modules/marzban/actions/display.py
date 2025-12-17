@@ -37,6 +37,21 @@ def _pad_string(input_str: str, max_len: int) -> str:
     return input_str + ' ' * (max_len - len(input_str))
 
 
+def _safe_timestamp_to_datetime(timestamp: int) -> Optional[datetime.datetime]:
+    """
+    Safely convert timestamp to datetime.
+    Returns None for negative timestamps (On-Hold in Sanaei) or invalid values.
+    """
+    if timestamp is None or timestamp <= 0:
+        return None
+    try:
+        return datetime.datetime.fromtimestamp(timestamp)
+    except (OSError, ValueError, OverflowError):
+        # OSError: Windows can't handle negative timestamps
+        # ValueError/OverflowError: timestamp out of range
+        return None
+
+
 def get_user_display_info(user: dict) -> tuple[str, str, bool, str, str]:
     from shared.translator import translator
 
@@ -47,7 +62,7 @@ def get_user_display_info(user: dict) -> tuple[str, str, bool, str, str]:
     used_traffic = user.get('used_traffic') or 0
     data_limit = user.get('data_limit') or 0
 
-    # امن‌سازی expire (ممکن است رشته باشد – PasarGuard)
+    # Safe expire parsing (might be string from PasarGuard)
     expire_raw = user.get('expire')
     try:
         expire_timestamp = int(expire_raw) if expire_raw is not None else 0
@@ -73,14 +88,23 @@ def get_user_display_info(user: dict) -> tuple[str, str, bool, str, str]:
         except (ValueError, TypeError):
             pass
 
-    if status != 'active' or (expire_timestamp and datetime.datetime.fromtimestamp(expire_timestamp) < datetime.datetime.now()):
+    # Use safe timestamp conversion
+    expire_dt = _safe_timestamp_to_datetime(expire_timestamp)
+    
+    if status != 'active' or (expire_dt and expire_dt < datetime.datetime.now()):
         prefix = translator.get("marzban.marzban_display.status_inactive")
         days_left_str = translator.get("marzban.marzban_display.expired")
+    elif expire_timestamp < 0:
+        # Negative timestamp = On-Hold (Sanaei)
+        prefix = translator.get("marzban.marzban_display.status_active")
+        # Convert negative ms to days for On-Hold duration
+        on_hold_days = abs(expire_timestamp) // (1000 * 60 * 60 * 24)
+        days_left_str = translator.get("marzban.marzban_display.days_left", days=on_hold_days) + " (On-Hold)"
     else:
         is_warning = False
 
-        if expire_timestamp:
-            time_left = datetime.datetime.fromtimestamp(expire_timestamp) - datetime.datetime.now()
+        if expire_dt:
+            time_left = expire_dt - datetime.datetime.now()
             days_left_val = time_left.days + (1 if time_left.seconds > 0 else 0)
             days_left_str = translator.get("marzban.marzban_display.days_left", days=days_left_val)
             if 0 < days_left_val <= 3:
@@ -117,20 +141,27 @@ def _get_status_emoji(user: dict) -> str:
 
     status = user.get('status', 'disabled')
 
-    # امن‌سازی expire
+    # Safe expire parsing
     expire_raw = user.get('expire')
     try:
         expire_timestamp = int(expire_raw) if expire_raw is not None else 0
     except (TypeError, ValueError):
         expire_timestamp = 0
 
-    if status != 'active' or (expire_timestamp and datetime.datetime.fromtimestamp(expire_timestamp) < datetime.datetime.now()):
+    # Use safe timestamp conversion
+    expire_dt = _safe_timestamp_to_datetime(expire_timestamp)
+    
+    if status != 'active' or (expire_dt and expire_dt < datetime.datetime.now()):
         return "🔴"  # Expired/Disabled user
+
+    # Negative timestamp = On-Hold, treat as active
+    if expire_timestamp < 0:
+        return "⚪️"  # On-Hold user (active but not started)
 
     is_warning = False
 
-    if expire_timestamp:
-        days_left_val = (datetime.datetime.fromtimestamp(expire_timestamp) - datetime.datetime.now()).days
+    if expire_dt:
+        days_left_val = (expire_dt - datetime.datetime.now()).days
         if 0 <= days_left_val <= 3:
             is_warning = True
 
@@ -208,7 +239,7 @@ async def show_status_legend(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "راهنمای وضعیت کاربران:\n\n"
         "🟢 آنلاین (در ۳ دقیقه اخیر)\n"
         "🟣 استفاده نشده (حجم مصرفی: صفر)\n"
-        "⚪️ آفلاین (فعال)\n"
+        "⚪️ آفلاین (فعال یا On-Hold)\n"
         "🟡 هشدار (نزدیک به انقضا)\n"
         "🔴 منقضی / غیرفعال"
     )
@@ -462,15 +493,21 @@ async def show_user_details_panel(
 
     expire_str = translator.get("marzban.marzban_display.unlimited")
 
-    # امن‌سازی expire
+    # Safe expire parsing
     expire_raw = user_info.get('expire')
     try:
         expire_ts = int(expire_raw) if expire_raw is not None else 0
     except (TypeError, ValueError):
         expire_ts = 0
 
-    if expire_ts > 0:
-        expire_dt = datetime.datetime.fromtimestamp(expire_ts)
+    # Use safe timestamp conversion
+    expire_dt = _safe_timestamp_to_datetime(expire_ts)
+    
+    if expire_ts < 0:
+        # Negative timestamp = On-Hold (Sanaei)
+        on_hold_days = abs(expire_ts) // (1000 * 60 * 60 * 24)
+        expire_str = f"On-Hold ({on_hold_days} روز)"
+    elif expire_dt:
         if expire_dt > datetime.datetime.now():
             jalali_date = jdatetime.datetime.fromgregorian(datetime=expire_dt)
             days_left = (expire_dt - datetime.datetime.now()).days
@@ -710,7 +747,7 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         )
         return
 
-    # فقط از پنل انتخاب‌شده
+    # Only use selected panel
     panel_id = context.user_data.get('selected_panel_id')
     if not panel_id:
         await query.edit_message_text(
@@ -744,7 +781,7 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         )
         return
 
-    # اگر فقط مسیر باشد (مثل /sub/...) دامنه پنل را اضافه کن
+    # If only path (like /sub/...) add panel domain
     if subscription_url.startswith("/") and not subscription_url.startswith("http"):
         base = panel.api_url.rstrip("/")
         subscription_url = f"{base}{subscription_url}"
@@ -760,7 +797,6 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         username=username,
         url=subscription_url,
     )
-
 
     list_type = context.user_data.get('current_list_type', 'all')
     page_number = context.user_data.get('current_page', 1)
@@ -780,4 +816,3 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         caption=caption,
         reply_markup=keyboard,
     )
-

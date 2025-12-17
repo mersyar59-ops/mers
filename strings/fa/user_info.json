@@ -1,17 +1,24 @@
 {
-  "menu": {
-     "user_profile": "📊 اطلاعات جامع",
+"menu": {
+    "user_profile": "📊 اطلاعات جامع",
     "services": "📱 سرویس‌ها",
     "note_management": "📝 یادداشت مدیر",
+    "block_user": "🔒 مسدود کردن",
+    "unblock_user": "🔓 رفع مسدودیت",
     "back_to_main": "🔙 بازگشت"
-  },
-  "prompts": {
+},
+"prompts": {
     "enter_user_id": "🔍 لطفا User ID مشتری را وارد کنید:",
     "invalid_user_id": "❌ User ID باید عددی باشد.",
     "user_not_found": "❌ کاربری با User ID `{user_id}` یافت نشد.",
     "error_no_user_id": "❌ خطا: User ID یافت نشد.",
     "user_header": "👤 مشتری: {name} (`{user_id}`)\n\nگزینه مورد نظر را انتخاب کنید:",
     "note_prompt": "✏️ یادداشت جدید را وارد کنید:"
+},
+"block": {
+    "blocked": "✅ کاربر `{user_id}` مسدود شد.",
+    "unblocked": "✅ مسدودیت کاربر `{user_id}` برداشته شد.",
+    "error": "❌ خطا در تغییر وضعیت مسدودیت."
   },
   
   "profile": {

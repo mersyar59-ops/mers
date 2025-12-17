@@ -51,6 +51,7 @@ class User(Base):
     )
     admin_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_activity: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
     # Relationships

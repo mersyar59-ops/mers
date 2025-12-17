@@ -33,7 +33,7 @@
   "username_rule_no_space": "نباید شامل فاصله باشد.",
   "cancel_instruction": "برای لغو عملیات، از دکمه زیر استفاده کنید."
   },
-  "wallet": {
+"wallet": {
     "panel_title": "💰 کیف پول شما",
     "current_balance": "موجودی فعلی شما: *{balance} تومان*",
     "panel_description": "\nاز این بخش می‌توانید موجودی حساب خود را افزایش داده و در خریدهای آینده از آن استفاده کنید.",
@@ -48,8 +48,14 @@
       "button_confirm_final": "✅ بله، فاکتور را صادر کن",
       "prompt_for_custom_amount": "🔢 لطفاً مبلغ دلخواه خود را به تومان وارد کنید (مثلاً: 75000).\n\nحداقل مبلغ شارژ ۱۰,۰۰۰ تومان است.",
       "amount_too_low": "❌ مبلغ وارد شده کمتر از حد مجاز است. حداقل مبلغ شارژ {min_amount} تومان می‌باشد.",
-      "invalid_number": "❌ ورودی نامعتبر. لطفاً فقط عدد وارد کنید."
+      "invalid_number": "❌ ورودی نامعتبر. لطفاً فقط عدد وارد کنید.",
+      "balance_limit_reached": "❌ موجودی کیف پول شما به سقف {max_balance} تومان رسیده است.",
+      "balance_limit_exceeded": "❌ سقف موجودی کیف پول {max_balance} تومان است.\n\n💰 موجودی فعلی: {current_balance} تومان\n📊 حداکثر قابل شارژ: {remaining} تومان",
+      "balance_limit_reached_short": "سقف موجودی پر شده!",
+      "balance_limit_exceeded_short": "حداکثر {remaining} تومان می‌توانید شارژ کنید",
+      "back_to_main_menu": "به منوی اصلی بازگشتید."
     }
+  
   },
 "receipt": {
     "checking_invoices": "در حال بررسی فاکتورهای شما...",
@@ -138,7 +144,8 @@
     "system_error_retry": "❌ خطایی در سیستم رخ داد. لطفاً دوباره تلاش کنید.",
     "data_top_up_label": "حجم اضافه",
     "auto_renew_activated_alert": "✅ تمدید خودکار فعال شد.\n\nدر زمان انقضا، در صورت کافی بودن موجودی کیف پول، سرویس شما به صورت خودکار تمدید خواهد شد.",
-    "auto_renew_deactivated_alert": "❌ تمدید خودکار با موفقیت غیرفعال شد."
+    "auto_renew_deactivated_alert": "❌ تمدید خودکار با موفقیت غیرفعال شد.",
+    "on_hold_status": "⏸️ در انتظار اتصال"
   },
 
     "test_account": {

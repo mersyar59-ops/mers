@@ -7,6 +7,7 @@ from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 from datetime import datetime
 from database.crud import user as crud_user
+from database.crud.user import toggle_user_block
 from database.crud import marzban_link as crud_marzban_link
 from shared.keyboards import get_admin_main_menu_keyboard
 from shared.callback_types import UserInfoCallback
@@ -64,14 +65,18 @@ async def process_user_id(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     user_name = user_data.first_name or "N/A"
     user_username = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
     
+    # Determine block button text
+    block_button_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
+    
     menu_keyboard = ReplyKeyboardMarkup(
-    [
-        [KeyboardButton(_("user_info.menu.user_profile"))],
-        [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
-        [KeyboardButton(_("user_info.menu.back_to_main"))]
-    ],
-    resize_keyboard=True
-)
+        [
+            [KeyboardButton(_("user_info.menu.user_profile"))],
+            [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
+            [KeyboardButton(block_button_text)],
+            [KeyboardButton(_("user_info.menu.back_to_main"))]
+        ],
+        resize_keyboard=True
+    )
     
     # Send a new message to ensure the correct keyboard is displayed
     await context.bot.send_message(
@@ -394,14 +399,18 @@ async def display_user_info_action(update: Update, context: ContextTypes.DEFAULT
     user_name = user_data.first_name or "N/A"
     user_username = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
     
+    # Determine block button text
+    block_button_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
+    
     menu_keyboard = ReplyKeyboardMarkup(
-    [
-        [KeyboardButton(_("user_info.menu.user_profile"))],
-        [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
-        [KeyboardButton(_("user_info.menu.back_to_main"))]
-    ],
-    resize_keyboard=True
-)
+        [
+            [KeyboardButton(_("user_info.menu.user_profile"))],
+            [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
+            [KeyboardButton(block_button_text)],
+            [KeyboardButton(_("user_info.menu.back_to_main"))]
+        ],
+        resize_keyboard=True
+    )
     
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -409,3 +418,47 @@ async def display_user_info_action(update: Update, context: ContextTypes.DEFAULT
         parse_mode=ParseMode.MARKDOWN,
         reply_markup=menu_keyboard
     )
+async def handle_block_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Toggle block status for the target user."""
+    target_user_id = context.user_data.get('target_user_id')
+    if not target_user_id:
+        await update.message.reply_text(_("user_info.prompts.error_no_user_id"))
+        return MAIN_MENU
+    
+    success, is_blocked = await toggle_user_block(target_user_id)
+    
+    if not success:
+        await update.message.reply_text(_("user_info.block.error"))
+        return MAIN_MENU
+    
+    # Send result message
+    if is_blocked:
+        await update.message.reply_text(_("user_info.block.blocked", user_id=target_user_id))
+    else:
+        await update.message.reply_text(_("user_info.block.unblocked", user_id=target_user_id))
+    
+    # Refresh menu with updated button
+    user_data = await crud_user.get_user_with_relations(target_user_id)
+    if user_data:
+        block_button_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
+        
+        menu_keyboard = ReplyKeyboardMarkup(
+            [
+                [KeyboardButton(_("user_info.menu.user_profile"))],
+                [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
+                [KeyboardButton(block_button_text)],
+                [KeyboardButton(_("user_info.menu.back_to_main"))]
+            ],
+            resize_keyboard=True
+        )
+        
+        user_name = user_data.first_name or "N/A"
+        user_username = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
+        
+        await update.message.reply_text(
+            _("user_info.prompts.user_header", name=user_name, username=user_username, user_id=target_user_id),
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=menu_keyboard
+        )
+    
+    return MAIN_MENU

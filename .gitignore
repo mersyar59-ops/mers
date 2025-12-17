@@ -23,3 +23,7 @@ bot_persistence.pickle
 *.session
 
 tests/
+
+# Claude Context (private)
+CLAUDE_CONTEXT.md
+.claude_context

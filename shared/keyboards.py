@@ -2,6 +2,7 @@
 # FILE: shared/keyboards.py (FINAL VERSION - NAMESPACE CORRECTED)
 from shared.translator import translator
 from telegram import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram.ext import ContextTypes
 from config import config
 from shared.translator import _
 # --- MODIFIED IMPORT ---
@@ -527,3 +528,12 @@ def get_single_panel_management_keyboard() -> ReplyKeyboardMarkup:
         [KeyboardButton(_("keyboards.single_panel_management.back_to_list"))]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+async def delete_active_inline_menu(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> None:
+    """Deletes the currently active inline menu if exists."""
+    prev_msg_id = context.user_data.get('active_inline_menu')
+    if prev_msg_id:
+        try:
+            await context.bot.delete_message(chat_id=chat_id, message_id=prev_msg_id)
+        except Exception:
+            pass
+        context.user_data.pop('active_inline_menu', None)

@@ -115,6 +115,28 @@ async def process_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     action = context.user_data['balance_action']
     admin_name = update.effective_user.full_name
     
+    max_total_balance = 10_000_000  # ✅ سقف ۱۰ میلیون تومان
+    
+    # ✅ چک کردن سقف موجودی برای افزایش
+    if action == INCREASE:
+        current_balance = await crud_user.get_user_wallet_balance(user_id) or 0
+        
+        if current_balance + amount > max_total_balance:
+            remaining = max_total_balance - current_balance
+            if remaining <= 0:
+                await update.message.reply_text(
+                    _("financials_balance.balance_limit_reached", 
+                      max_balance=f"{max_total_balance:,}")
+                )
+            else:
+                await update.message.reply_text(
+                    _("financials_balance.balance_limit_exceeded", 
+                      max_balance=f"{max_total_balance:,}",
+                      current_balance=f"{int(current_balance):,}",
+                      remaining=f"{int(remaining):,}")
+                )
+            return GET_AMOUNT
+    
     notification_text = ""
     new_balance = None
     success = False

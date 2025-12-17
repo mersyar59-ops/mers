@@ -10,6 +10,7 @@ from telegram.ext import ContextTypes, ConversationHandler, ApplicationHandlerSt
 from telegram.constants import ParseMode
 from database.crud.admin import is_support_admin
 from database.crud import user as crud_user
+from database.crud.user import is_user_blocked
 from database.crud import bot_setting as crud_bot_setting
 from database.crud import marzban_link as crud_marzban_link
 from database.crud import panel_credential as crud_panel
@@ -138,6 +139,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "**🛠 ربات در حال تعمیر و به‌روزرسانی است**\n\n"
                 "در حال حاضر امکان پاسخگویی وجود ندارد. لطفاً کمی بعد دوباره تلاش کنید.\n\n"
                 "از شکیبایی شما سپاسگزاریم."
+            )
+            return
+                # Check if user is blocked
+        if await is_user_blocked(user.id) and not await is_admin(user.id):
+            await update.message.reply_markdown(
+                "**🚫 دسترسی شما مسدود شده است**\n\n"
+                "در صورت نیاز با پشتیبانی تماس بگیرید."
             )
             return
         

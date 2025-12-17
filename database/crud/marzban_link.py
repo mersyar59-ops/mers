@@ -17,11 +17,14 @@ async def create_or_update_link(marzban_username: str, telegram_user_id: int, pa
     """Links a Marzban username to a Telegram user ID and a Panel ID."""
     async with get_session() as session:
         try:
+            LOGGER.info(f"[LINK] Attempting to link: {marzban_username} -> TG:{telegram_user_id}, Panel:{panel_id}")
             existing_link = await session.get(MarzbanTelegramLink, marzban_username)
             if existing_link:
+                LOGGER.info(f"[LINK] Updating existing link for {marzban_username}")
                 existing_link.telegram_user_id = telegram_user_id
                 existing_link.panel_id = panel_id
             else:
+                LOGGER.info(f"[LINK] Creating new link for {marzban_username}")
                 new_link = MarzbanTelegramLink(
                     marzban_username=marzban_username,
                     telegram_user_id=telegram_user_id,
@@ -29,10 +32,11 @@ async def create_or_update_link(marzban_username: str, telegram_user_id: int, pa
                 )
                 session.add(new_link)
             await session.commit()
+            LOGGER.info(f"[LINK] Successfully committed link for {marzban_username}")
             return True
         except Exception as e:
             await session.rollback()
-            LOGGER.error(f"Failed to link '{marzban_username}' to {telegram_user_id} on panel {panel_id}: {e}", exc_info=True)
+            LOGGER.error(f"[LINK] Failed to link '{marzban_username}' to {telegram_user_id} on panel {panel_id}: {e}", exc_info=True)
             return False
 
 # Renamed from unlink_user_from_telegram for clarity

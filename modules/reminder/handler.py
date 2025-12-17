@@ -24,7 +24,6 @@ async def show_notes_management_menu(update: Update, context: ContextTypes.DEFAU
 
 def register(application: Application) -> None:
     """Registers handlers for the reminder and tools module."""
-    # 2. وارد کردن تابع fallback به صورت محلی
     from modules.general.actions import end_conversation_and_show_main_menu
     from config import config
     
@@ -40,8 +39,7 @@ def register(application: Application) -> None:
             settings.start_reminder_settings
         )
     )
-    
-    # 3. ساخت یک ConversationHandler جدید و کامل با اضافه کردن fallbacks
+
     complete_daily_notes_conv = ConversationHandler(
         entry_points=daily_notes_conv.entry_points,
         states=daily_notes_conv.states,
@@ -54,10 +52,18 @@ def register(application: Application) -> None:
         per_chat=True
     )
     
-    # 4. ثبت هندلرهای کامل شده
     application.add_handler(settings.reminder_settings_conv, group=1)
     application.add_handler(complete_daily_notes_conv, group=1) # <-- از ConversationHandler جدید استفاده می‌کنیم
-    
+    # Handler for closing reminder messages
+    async def close_reminder_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        query = update.callback_query
+        await query.answer()
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+
+    application.add_handler(CallbackQueryHandler(close_reminder_message, pattern=r'^close_reminder_message$'))
     application.add_handler(MessageHandler(filters.Regex('^📓 مدیریت یادداشت‌ها$'), show_notes_management_menu), group=1)
     application.add_handler(MessageHandler(filters.Regex('^👤 اشتراک‌های ثبت‌شده$'), note.list_users_with_subscriptions), group=1)
 

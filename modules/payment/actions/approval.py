@@ -19,6 +19,7 @@ from database.crud import (
     panel_credential as crud_panel,
     bot_managed_user as crud_bot_managed_user
 )
+from shared.panel_utils import _get_api_for_panel
 from shared.keyboards import get_customer_main_menu_keyboard
 from core.panel_api.base import PanelAPI
 from core.panel_api.marzban import MarzbanPanel
@@ -30,43 +31,6 @@ from database.models.pending_invoice import PendingInvoice
 
 LOGGER = logging.getLogger(__name__)
 
-async def _get_api_for_panel(panel_id: int) -> Optional[PanelAPI]:
-    panel = await crud_panel.get_panel_by_id(panel_id)
-    if not panel:
-        LOGGER.error(f"Panel with ID {panel_id} not found.")
-        return None
-    
-    credentials = {
-        'api_url': panel.api_url,
-        'username': panel.username,
-        'password': panel.password,
-        'sub_port': panel.sub_port,      # ✅ اضافه شد
-        'sub_path': panel.sub_path,      # ✅ اضافه شد
-    }
-    
-    # تبدیل panel_type به string برای مقایسه
-    ptype = panel.panel_type if isinstance(panel.panel_type, str) else panel.panel_type.value
-    ptype = ptype.upper()
-    
-    if ptype == "MARZBAN":
-        from core.panel_api.marzban import MarzbanPanel
-        return MarzbanPanel(credentials)
-    
-    elif ptype == "PASARGUARD":
-        from core.panel_api.pasarguard import PasarGuardPanel
-        return PasarGuardPanel(credentials)
-    
-    elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:  # ✅ اصلاح شد
-        from core.panel_api.xui import XUIPanel
-        return XUIPanel(credentials)
-    
-    elif ptype == "MARZNESHIN":
-        # TODO: پیاده‌سازی در آینده
-        LOGGER.warning(f"Panel type 'MARZNESHIN' is not yet implemented.")
-        return None
-    
-    LOGGER.warning(f"Panel type '{ptype}' is not supported.")
-    return None
 
 async def _get_api_for_user(marzban_username: str) -> Optional[PanelAPI]:
     link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
@@ -170,7 +134,9 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
         return
     
     await crud_user_note.create_or_update_user_note(marzban_username=marzban_username, duration=duration_days, price=price, data_limit_gb=data_limit_gb)
-    await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
+    LOGGER.info(f"Creating marzban link: username={marzban_username}, customer_id={customer_id}, panel_id={panel_id}")
+    link_result = await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
+    LOGGER.info(f"Link creation result: {link_result}")
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
     
     # دریافت کیبورد مشتری

@@ -234,10 +234,23 @@ async def check_users_for_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                     if is_low_data:
                         remaining_gb = (data_limit - (panel_user.get('used_traffic') or 0)) / GB_IN_BYTES
                         customer_message += translator.get("reminder_jobs.customer_reminder_data_left", gb=f"{remaining_gb:.2f}")
-                    customer_message += translator.get("reminder_jobs.customer_reminder_footer")
-                    keyboard = InlineKeyboardMarkup([[
-                        InlineKeyboardButton(translator.get("reminder_jobs.button_request_renewal"), callback_data=f"customer_renew_request_{username}"),
-                        InlineKeyboardButton(translator.get("reminder_jobs.button_do_not_renew"), callback_data=f"customer_do_not_renew_{username}")]])
+                    
+                    # ✅ FIX: دکمه و پیام متفاوت بر اساس نوع مشکل
+                    if is_low_data and not is_expiring:
+                        # فقط حجم کم → دکمه خرید حجم + بستن پیام
+                        customer_message += translator.get("reminder_jobs.customer_reminder_data_only_footer")
+                        keyboard = InlineKeyboardMarkup([[
+                            InlineKeyboardButton(translator.get("reminder_jobs.button_buy_data"), callback_data=f"purchase_data_{username}"),
+                            InlineKeyboardButton(translator.get("reminder_jobs.button_close"), callback_data="close_reminder_message")
+                        ]])
+                    else:
+                        # زمان کم (یا هر دو) → دکمه تمدید
+                        customer_message += translator.get("reminder_jobs.customer_reminder_footer")
+                        keyboard = InlineKeyboardMarkup([[
+                            InlineKeyboardButton(translator.get("reminder_jobs.button_request_renewal"), callback_data=f"customer_renew_request_{username}"),
+                            InlineKeyboardButton(translator.get("reminder_jobs.button_do_not_renew"), callback_data=f"customer_do_not_renew_{username}")
+                        ]])
+                    
                     await context.bot.send_message(chat_id=user_link.telegram_user_id, text=customer_message, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
                 except Exception as e:
                     LOGGER.warning(f"Failed to send reminder to customer {user_link.telegram_user_id} for user {username}: {e}")

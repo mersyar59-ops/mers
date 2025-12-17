@@ -82,7 +82,12 @@
     "deleting": "... در حال حذف",
     "delete_success": "✅ پلن با موفقیت حذف شد.",
     "delete_error": "❌ خطایی در حذف پلن رخ داد.",
-    "toggling_status": "... در حال تغییر وضعیت"
+    "toggling_status": "... در حال تغییر وضعیت",
+    "step4_ask_duration": "مرحله ۴ از ۵: لطفاً **مدت زمان پلن** را به روز وارد کنید (مثلاً 30 برای یک ماه، 90 برای سه ماه).",
+    "invalid_duration": "❌ مدت زمان نامعتبر است. لطفاً یک عدد صحیح و مثبت وارد کنید.",
+    "duration_saved": "✅ مدت زمان: *{duration}* روز\n\n",
+    "step5_ask_sort_order": "مرحله ۵ از ۵: لطفاً **ترتیب نمایش** این پلن را وارد کنید (عدد کوچکتر = بالاتر).",
+    "confirm_duration": "▫️ مدت زمان: *{duration}* روز\n"
   },
   "financials_volumetric": {
     "menu_title": "💡 *مدیریت پلن‌های حجمی*\n\n",
@@ -244,7 +249,9 @@
     "button_cancel_amount_entry": "🔙 بازگشت به منوی کاربر",
     "wallet_auto_payment_name_system": "سیستم (کیف پول)",
         "user_notification_increase": "✅ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) به کیف پول شما اضافه شد.\n\nموجودی جدید شما: {new_balance} تومان",
-    "user_notification_decrease": "⚠️ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) از کیف پول شما کسر گردید.\n\nموجودی جدید شما: {new_balance} تومان"
+    "user_notification_decrease": "⚠️ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) از کیف پول شما کسر گردید.\n\nموجودی جدید شما: {new_balance} تومان",
+        "balance_limit_reached": "❌ موجودی این کاربر به سقف {max_balance} تومان رسیده است.",
+    "balance_limit_exceeded": "❌ سقف موجودی {max_balance} تومان است.\n\n💰 موجودی فعلی: {current_balance} تومان\n📊 حداکثر قابل افزایش: {remaining} تومان"
   },
   "financials_gift": {
     "menu_title": "<b>🎁 مدیریت هدیه و پاداش</b>\n\nاز این بخش می‌توانید هدیه خوشامدگویی برای کاربران جدید را تنظیم کرده یا یک پاداش همگانی برای تمام کاربران فعلی ارسال کنید.\n\n{current_gift}",

@@ -88,13 +88,35 @@ async def show_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
 
 async def handle_predefined_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from database.crud import user as crud_user
+    
     query = update.callback_query
     amount_str = query.data.replace(CALLBACK_PREFIX_AMOUNT, "")
     amount = int(amount_str)
+    
+    max_total_balance = 10_000_000  # ✅ سقف ۱۰ میلیون تومان
+    
+    # ✅ چک کردن سقف موجودی
+    user_id = update.effective_user.id
+    current_balance = await crud_user.get_user_wallet_balance(user_id) or 0
+    
+    if current_balance + amount > max_total_balance:
+        remaining = max_total_balance - current_balance
+        if remaining <= 0:
+            await query.answer(_("wallet.charge.balance_limit_reached_short"), show_alert=True)
+        else:
+            await query.answer(
+                _("wallet.charge.balance_limit_exceeded_short", remaining=f"{int(remaining):,}"),
+                show_alert=True
+            )
+        return CHOOSE_AMOUNT
+    
     return await show_confirmation(update, context, amount)
 
 
 async def prompt_for_custom_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.keyboards import get_back_to_main_menu_keyboard
+    
     query = update.callback_query
     await query.answer()
     
@@ -102,28 +124,96 @@ async def prompt_for_custom_amount(update: Update, context: ContextTypes.DEFAULT
     
     text = _("wallet.charge.prompt_for_custom_amount")
     
-    keyboard = [[InlineKeyboardButton(_("wallet.charge.button_cancel"), callback_data=CALLBACK_CANCEL_CHARGE)]]
-    reply_markup = InlineKeyboardMarkup(keyboard)
+    # ✅ حذف پیام قبلی
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
     
-    await query.edit_message_text(text, reply_markup=reply_markup, parse_mode=ParseMode.MARKDOWN)
+    # ✅ ارسال پیام جدید با کیبورد بزرگ
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=text,
+        reply_markup=get_back_to_main_menu_keyboard(),
+        parse_mode=ParseMode.MARKDOWN
+    )
+    
     return GET_CUSTOM_AMOUNT
 
 
 async def handle_custom_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    amount_text = update.message.text
+    from database.crud import user as crud_user
+    from shared.keyboards import get_customer_main_menu_keyboard, get_back_to_main_menu_keyboard
+    from shared.translator import translator
+    
+    amount_text = update.message.text.strip()
+    user_id = update.effective_user.id
+    
+    # ✅ چک کردن دکمه بازگشت به منوی اصلی
+    back_button_text = translator.get("keyboards.general.back_to_main_menu")
+    if amount_text == back_button_text or "بازگشت" in amount_text or "منو" in amount_text:
+        await update.message.reply_text(
+            _("wallet.charge.back_to_main_menu"),
+            reply_markup=await get_customer_main_menu_keyboard(user_id)
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+    
     try:
         amount = int(amount_text)
         min_amount = 10000
+        max_total_balance = 10_000_000
+        
         if amount < min_amount:
-            await update.message.reply_text(_("wallet.charge.amount_too_low", min_amount=f"{min_amount:,}"))
+            await update.message.reply_text(
+                _("wallet.charge.amount_too_low", min_amount=f"{min_amount:,}"),
+                reply_markup=get_back_to_main_menu_keyboard()
+            )
             return GET_CUSTOM_AMOUNT
         
-        await update.message.delete()
+        # ✅ هر بار موجودی رو تازه بگیر
+        current_balance = await crud_user.get_user_wallet_balance(user_id) or 0
         
-        return await show_confirmation(update, context, amount)
+        if current_balance + amount > max_total_balance:
+            remaining = max_total_balance - current_balance
+            if remaining <= 0:
+                msg = _("wallet.charge.balance_limit_reached", max_balance=f"{max_total_balance:,}")
+            else:
+                msg = _("wallet.charge.balance_limit_exceeded", 
+                      max_balance=f"{max_total_balance:,}",
+                      current_balance=f"{int(current_balance):,}",
+                      remaining=f"{int(remaining):,}")
+            
+            await update.message.reply_text(
+                msg,
+                reply_markup=get_back_to_main_menu_keyboard()
+            )
+            return GET_CUSTOM_AMOUNT
+        
+        # ✅ ذخیره مبلغ و نمایش تأیید
+        context.user_data['charge_amount'] = amount
+        
+        text = _("wallet.charge.confirm_preview", amount=f"{amount:,}")
+        
+        keyboard = [
+            [InlineKeyboardButton(_("wallet.charge.button_confirm_final"), callback_data=CALLBACK_CONFIRM_FINAL)],
+            [InlineKeyboardButton(_("wallet.charge.button_cancel"), callback_data=CALLBACK_CANCEL_CHARGE)]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await update.message.reply_text(
+            text, 
+            reply_markup=reply_markup, 
+            parse_mode=ParseMode.MARKDOWN
+        )
+        
+        return CONFIRM_CHARGE
 
     except (ValueError, TypeError):
-        await update.message.reply_text(_("wallet.charge.invalid_number"))
+        await update.message.reply_text(
+            _("wallet.charge.invalid_number"),
+            reply_markup=get_back_to_main_menu_keyboard()
+        )
         return GET_CUSTOM_AMOUNT
     except Exception as e:
         LOGGER.error(f"Error handling custom amount: {e}")

@@ -190,5 +190,26 @@ async def get_user_with_relations(user_id: int) -> Optional[User]:
         except Exception as e:
             LOGGER.error(f"Failed to get user with relations: {e}")
             return None
+        
+async def toggle_user_block(user_id: int) -> tuple[bool, bool]:
+    """
+    Toggle user block status.
+    Returns: (success, new_is_blocked_status)
+    """
+    async with get_session() as session:
+        user = await session.get(User, user_id)
+        if not user:
+            return False, False
+        
+        user.is_blocked = not user.is_blocked
+        await session.commit()
+        return True, user.is_blocked
 
 # --- END OF FILE database/crud/user.py ---
+async def is_user_blocked(user_id: int) -> bool:
+    """Check if user is blocked."""
+    async with get_session() as session:
+        user = await session.get(User, user_id)
+        if not user:
+            return False
+        return user.is_blocked

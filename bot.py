@@ -110,6 +110,7 @@ async def post_init(application: Application):
     
     # ماژول‌های تغییر یافته
     from modules import support_panel
+    from modules import customer_chat
     from modules.admin_manager import handler as admin_manager_handler
 
     # 3. ثبت هندلرها
@@ -133,6 +134,7 @@ async def post_init(application: Application):
     reminder_handler.register(application)
     stats_handler.register(application)
     support_panel.handler.register(application)
+    customer_chat.handler.register(application)
 
     from shared.callbacks import main_menu_fallback
     application.add_handler(CommandHandler("cancel", main_menu_fallback), group=1)

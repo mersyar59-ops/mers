@@ -52,7 +52,7 @@ async def _get_user_from_all_panels(username: str) -> Optional[Dict[str, Any]]:
 
 async def _build_panel_selection_keyboard() -> Optional[InlineKeyboardMarkup]:
     """Builds an inline keyboard for active panel selection by customers."""
-    panels = await crud_panel.get_all_panels()
+    panels = await crud_panel.get_visible_panels()
     if not panels:
         return None
     keyboard = [[InlineKeyboardButton(p.name, callback_data=f"unlim_select_panel_{p.id}")] for p in panels]
@@ -155,7 +155,8 @@ async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_
         'plan_id': plan.id, 
         'plan_name': plan.plan_name,
         'price': plan.price, 
-        'max_ips': plan.max_ips
+        'max_ips': plan.max_ips,
+        'duration_days': plan.duration_days  # ✅ جدید
     })
     username = context.user_data['unlimited_plan']['username']
 
@@ -186,10 +187,13 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
 
     # Step 1: Save the chosen plan details to user_note BEFORE creating the invoice
     # For unlimited plans, duration is typically fixed (e.g., 30 days) and volume is 0
+
+    duration_days = plan_data.get('duration_days', 30)  # ✅ از پلن بخون
+
     await crud_user_note.create_or_update_user_note(
         marzban_username=plan_data['username'],
-        duration=30,  # Assuming a fixed 30-day duration for unlimited plans
-        data_limit_gb=0, # 0 indicates unlimited
+        duration=duration_days,
+        data_limit_gb=0,
         price=plan_data['price']
     )
 
@@ -202,7 +206,7 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
         "max_ips": plan_data['max_ips'],
         "price": plan_data['price'],
         "panel_id": plan_data.get('panel_id'),
-        "duration": 30, # Also add duration to invoice details for display
+        "duration": duration_days,  # ✅ از پلن
         "volume": 0
     }
     
@@ -240,8 +244,9 @@ IGNORE_MAIN_MENU_FILTER = filters.TEXT & ~filters.COMMAND & ~filters.Regex(MAIN_
 unlimited_purchase_conv = ConversationHandler(
     entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.customer_shop.unlimited_volume_plan")}$'), start_unlimited_purchase)],
     states={
+        SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^unlim_select_panel_\d+$')],
         ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_username_and_ask_plan)],
-        CHOOSE_PLAN: [CallbackQueryHandler(select_plan_and_confirm, pattern=r'^unlim_select_')],
+        CHOOSE_PLAN: [CallbackQueryHandler(select_plan_and_confirm, pattern=r'^unlim_select_\d+$')],
         CONFIRM_UNLIMITED_PLAN: [CallbackQueryHandler(generate_unlimited_invoice, pattern=r'^unlim_confirm_final$')],
     },
     fallbacks=[

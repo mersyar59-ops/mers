@@ -9,7 +9,7 @@ from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 from config import config
 from shared.translator import _
-from shared.keyboards import get_customer_main_menu_keyboard, get_admin_main_menu_keyboard, get_back_to_main_menu_keyboard
+from shared.keyboards import get_customer_main_menu_keyboard, get_admin_main_menu_keyboard, get_back_to_main_menu_keyboard, delete_active_inline_menu
 from database.models.panel_credential import PanelType
 # ✨ NEW IMPORTS FOR MULTI-PANEL ARCHITECTURE
 from typing import Optional, List, Dict, Any
@@ -39,8 +39,8 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
         'api_url': panel.api_url,
         'username': panel.username,
         'password': panel.password,
-        'sub_port': getattr(panel, 'sub_port', None),      # ✅ اضافه شد
-        'sub_path': getattr(panel, 'sub_path', None),      # ✅ اضافه شد
+        'sub_port': getattr(panel, 'sub_port', None),
+        'sub_path': getattr(panel, 'sub_path', None),
     }
     
     # تبدیل panel_type به string برای مقایسه
@@ -55,7 +55,11 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
         from core.panel_api.pasarguard import PasarGuardPanel
         return PasarGuardPanel(credentials)
     
-    elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:  # ✅ اصلاح شد
+    elif ptype == "SANAEI":  # ✅ جدا شد
+        from core.panel_api.sanaei import SanaeiPanel
+        return SanaeiPanel(credentials)
+    
+    elif ptype in ["XUI", "X-UI", "ALIREZA"]:  # ✅ بدون SANAEI
         from core.panel_api.xui import XUIPanel
         return XUIPanel(credentials)
     
@@ -125,6 +129,9 @@ async def handle_service_page_change(update: Update, context: ContextTypes.DEFAU
 async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     user_id = update.effective_user.id
     query = update.callback_query
+    
+    # Delete any previous inline menu
+    await delete_active_inline_menu(context, user_id)
     
     if query:
         await query.answer()
@@ -234,6 +241,8 @@ async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             context.user_data['services_list'] = sorted_services
             reply_markup = await _build_paginated_service_keyboard(sorted_services, page=0)
             await loading_message.edit_text(_("customer.customer_service.multiple_services_prompt"), reply_markup=reply_markup)
+            # Store message_id for cleanup
+            context.user_data['active_inline_menu'] = loading_message.message_id
             return CHOOSE_SERVICE
 
     except Exception as e:
@@ -273,17 +282,33 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
             duration_str = _("customer.customer_service.duration_days", days=note_data.subscription_duration)
 
         if user_info.get('expire'):
-            expire_date = datetime.datetime.fromtimestamp(user_info['expire'])
-            time_left = expire_date - datetime.datetime.now()
-            if time_left.total_seconds() > 0:
-                jalali_date = jdatetime.datetime.fromgregorian(datetime=expire_date)
-                days_left_str = _("customer.customer_service.days_remaining", days=time_left.days)
-                expire_str = f"{jalali_date.strftime('%Y/%m/%d')} ({days_left_str})"
+            expire_ts = user_info['expire']
+            
+        if user_info.get('expire'):
+            expire_ts = user_info['expire']
+            
+            # ✅ FIX: Handle negative expire (On-Hold in Sanaei)
+            if expire_ts < 0:
+                expire_str = _("customer.customer_service.on_hold_status")
             else:
-                is_active = False
-                expire_str = _("customer.customer_service.expired_status")
+                expire_date = datetime.datetime.fromtimestamp(expire_ts)
+                time_left = expire_date - datetime.datetime.now()
+                if time_left.total_seconds() > 0:
+                    jalali_date = jdatetime.datetime.fromgregorian(datetime=expire_date)
+                    days_left_str = _("customer.customer_service.days_remaining", days=time_left.days)
+                    expire_str = f"{jalali_date.strftime('%Y/%m/%d')} ({days_left_str})"
+                else:
+                    is_active = False
+                    expire_str = _("customer.customer_service.expired_status")
         
         sub_url = user_info.get('subscription_url', _("customer.customer_service.not_found"))
+        
+        # If sub_url is just a path, prepend the panel's base URL
+        if sub_url and sub_url.startswith('/'):
+            link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+            if link and link.panel:
+                base_url = link.panel.api_url.rstrip('/')
+                sub_url = f"{base_url}{sub_url}"
         
         message = _("customer.customer_service.active_details_message",
                     username=marzban_username,
@@ -325,6 +350,8 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
         keyboard = InlineKeyboardMarkup(keyboard_rows)
 
     await message_to_edit.edit_text(message, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+    # Store message_id for cleanup
+    context.user_data['active_inline_menu'] = message_to_edit.message_id
     return DISPLAY_SERVICE
 
 
@@ -355,6 +382,9 @@ async def back_to_main_menu_customer(update: Update, context: ContextTypes.DEFAU
     else:
         final_keyboard = await get_customer_main_menu_keyboard(user_id=user_id)
         
+    # Clear stored menu reference
+    context.user_data.pop('active_inline_menu', None)
+    
     try:
         await query.message.delete()
     except Exception:

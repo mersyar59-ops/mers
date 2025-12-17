@@ -7,6 +7,7 @@ from telegram.ext import (
 )
 from shared.translator import translator
 from . import actions
+
 import re
 from modules.marzban.actions import add_user
 import logging
@@ -20,7 +21,9 @@ async def support_exit_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 def register(application: Application) -> None:
     support_btn_text = translator.get("keyboards.customer_main_menu.support_panel")
     add_user_text = translator.get("keyboards.user_management.add_user")
-    my_users_btn_text = translator.get("keyboards.support_panel.my_users") # <--- ترجمه جدید
+    my_users_btn_text = translator.get("keyboards.support_panel.my_users")
+    send_message_btn = translator.get("support_panel.chat.btn_send_message")
+    back_btn = translator.get("keyboards.general.back_to_main_menu")
 
     # -------------------------------------------------------------------------
     # 🛡️ EXIT GUARD
@@ -28,12 +31,18 @@ def register(application: Application) -> None:
     EXIT_BUTTONS = [
         support_btn_text,
         translator.get("keyboards.user_management.back_to_main_menu"),
-        my_users_btn_text
+        my_users_btn_text,
+        back_btn
     ]
     
     exit_pattern = f"^({'|'.join(map(re.escape, EXIT_BUTTONS))})$"
     exit_handler = MessageHandler(filters.Regex(exit_pattern), support_exit_handler)
 
+
+
+    # -------------------------------------------------------------------------
+    # SUPPORT PANEL MENU
+    # -------------------------------------------------------------------------
     application.add_handler(
         MessageHandler(
             filters.Regex(f"^{re.escape(support_btn_text)}$"), 
@@ -52,6 +61,9 @@ def register(application: Application) -> None:
         CallbackQueryHandler(actions.handle_my_users_pagination, pattern="^myusers_page_")
     )
 
+    # -------------------------------------------------------------------------
+    # ADD USER CONVERSATION (for support admins)
+    # -------------------------------------------------------------------------
     support_add_user_conv = ConversationHandler(
         entry_points=[
             MessageHandler(filters.Regex(f"^{re.escape(add_user_text)}$"), add_user.add_user_start)
@@ -85,6 +97,11 @@ def register(application: Application) -> None:
         ],
         conversation_timeout=600
     )
+
+    # -------------------------------------------------------------------------
+    # REGISTER ALL HANDLERS
+    # -------------------------------------------------------------------------
+    
     
     application.add_handler(support_add_user_conv)
     

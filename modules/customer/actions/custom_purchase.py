@@ -306,6 +306,7 @@ IGNORE_MAIN_MENU_FILTER = filters.TEXT & ~filters.COMMAND & ~filters.Regex(MAIN_
 custom_purchase_conv = ConversationHandler(
     entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.customer_shop.custom_volume_plan")}$'), start_custom_purchase)],
     states={
+        SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^cp_select_panel_\d+$')],  # ✅ اضافه شد
         ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_username_and_ask_volume)],
         ASK_VOLUME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_volume_and_ask_for_duration)],
         ASK_DURATION: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_duration_and_confirm)],

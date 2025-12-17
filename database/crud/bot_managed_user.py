@@ -53,25 +53,40 @@ async def remove_from_managed_list(marzban_username: str) -> bool:
         
 async def get_users_created_by(admin_id: int) -> List[str]:
     """
-    Optimized version: Retrieves all related users in a SINGLE database query.
+    Retrieves all related users created by this admin.
+    Fixed: Avoids UNION to prevent collation mismatch.
     """
     async with get_session() as session:
-        created_subq = select(BotManagedUser.marzban_username).where(
+        # Step 1: Get users directly created by this admin
+        created_stmt = select(BotManagedUser.marzban_username).where(
             BotManagedUser.created_by_admin_id == admin_id
         )
-
-        customers_subq = select(MarzbanTelegramLink.telegram_user_id).where(
-            MarzbanTelegramLink.marzban_username.in_(created_subq)
+        created_result = await session.execute(created_stmt)
+        created_users = set(created_result.scalars().all())
+        
+        if not created_users:
+            return []
+        
+        # Step 2: Get customer IDs who own these users
+        customers_stmt = select(MarzbanTelegramLink.telegram_user_id).where(
+            MarzbanTelegramLink.marzban_username.in_(created_users)
         )
-
-        siblings_query = select(MarzbanTelegramLink.marzban_username).where(
-            MarzbanTelegramLink.telegram_user_id.in_(customers_subq)
+        customers_result = await session.execute(customers_stmt)
+        customer_ids = set(customers_result.scalars().all())
+        
+        if not customer_ids:
+            return list(created_users)
+        
+        # Step 3: Get all usernames belonging to these customers
+        siblings_stmt = select(MarzbanTelegramLink.marzban_username).where(
+            MarzbanTelegramLink.telegram_user_id.in_(customer_ids)
         )
-
-        final_stmt = union(siblings_query, created_subq)
-
-        result = await session.execute(final_stmt)
-        return list(result.scalars().all())
+        siblings_result = await session.execute(siblings_stmt)
+        sibling_users = set(siblings_result.scalars().all())
+        
+        # Combine both sets
+        all_users = created_users.union(sibling_users)
+        return list(all_users)
     
 
 async def get_owner_of_user(marzban_username: str) -> int | None:

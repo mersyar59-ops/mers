@@ -21,7 +21,8 @@ from .actions import (
 from .display import (
     MAIN_MENU, EDIT_NOTE,
     show_comprehensive_info, show_services, show_note_manager,
-    prompt_for_note, save_note, refresh_data, close_menu
+    prompt_for_note, save_note, refresh_data, close_menu,
+    handle_block_toggle
 )
 
 async def silent_end_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -50,6 +51,8 @@ def register(application: Application) -> None:
                 MessageHandler(filters.Regex(f"^{_('user_info.menu.user_profile')}$"), admin_only_conv(show_comprehensive_info)),
                 MessageHandler(filters.Regex(f"^{_('user_info.menu.services')}$"), admin_only_conv(show_services)),
                 MessageHandler(filters.Regex(f"^{_('user_info.menu.note_management')}$"), admin_only_conv(show_note_manager)),
+                MessageHandler(filters.Regex(f"^{_('user_info.menu.block_user')}$"), admin_only_conv(handle_block_toggle)),
+                MessageHandler(filters.Regex(f"^{_('user_info.menu.unblock_user')}$"), admin_only_conv(handle_block_toggle)),
                 MessageHandler(filters.Regex(f"^{_('user_info.menu.back_to_main')}$"), admin_only_conv(close_menu)),
                 
                 # CallbackQueryHandlers for inline buttons within the user menu

@@ -1,0 +1,17 @@
+{
+    "welcome": "👋 به بخش پشتیبانی خوش آمدید.\nبرای ارسال پیام به پشتیبانی، دکمه زیر را بزنید.",
+    "btn_send_message": "📨 ارسال پیام به پشتیبانی",
+    "prompt_message": "✍️ لطفاً پیام خود را بنویسید:",
+    "message_empty": "❌ پیام نمی‌تواند خالی باشد.",
+    "message_sent": "✅ پیام شما ارسال شد.\nپشتیبانی به زودی پاسخ خواهد داد.",
+    "admin_new_message": "📩 **پیام جدید از کاربر**\n\n👤 **نام:** {name}\n🆔 **آیدی:** `{user_id}`\n📱 **یوزرنیم:** {username}\n\n💬 **پیام:**\n{message}",
+    "btn_reply": "📝 پاسخ به پیام",
+    "btn_close_conversation": "🔚 پایان مکالمه",
+    "btn_reply_back": "📝 ارسال پاسخ",
+    "prompt_reply": "✍️ پاسخ خود را بنویسید:",
+    "reply_sent": "✅ پاسخ شما ارسال شد.",
+    "reply_from_support": "📬 **پاسخ پشتیبانی:**\n\n{message}",
+    "conversation_expired": "⏰ زمان پاسخ‌دهی به این پیام به پایان رسیده است.",
+    "conversation_closed_customer": "📋 مکالمه توسط پشتیبانی بسته شد.\nاگر سوال دیگری دارید، دوباره پیام دهید.",
+    "conversation_closed_admin": "✅ مکالمه بسته شد."
+}

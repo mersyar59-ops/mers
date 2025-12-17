@@ -67,10 +67,14 @@ async def _search_by_telegram_id(update: Update, context: ContextTypes.DEFAULT_T
         user_name = user_data.first_name or "N/A"
         user_username = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
         
+        # Determine block button text
+        block_button_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
+        
         menu_keyboard = ReplyKeyboardMarkup(
             [
                 [KeyboardButton(_("user_info.menu.user_profile"))],
                 [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
+                [KeyboardButton(block_button_text)],
                 [KeyboardButton(_("user_info.menu.back_to_main"))]
             ],
             resize_keyboard=True

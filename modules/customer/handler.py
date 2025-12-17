@@ -258,7 +258,27 @@ def register(app: Application):
         conversation_timeout=300,
         per_message=False
     )
+        # Standalone data purchase conversation (for reminder notifications)
+    standalone_data_purchase_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(service.start_data_purchase, pattern=r'^purchase_data_')
+        ],
+        states={
+            service.PROMPT_FOR_DATA_AMOUNT: [
+                MessageHandler(IGNORE_MAIN_MENU_FILTER, service.calculate_price_and_confirm)
+            ],
+            service.CONFIRM_DATA_PURCHASE: [
+                CallbackQueryHandler(service.generate_data_purchase_invoice, pattern=r'^confirm_data_purchase_final$')
+            ]
+        },
+        fallbacks=[
+            MessageHandler(filters.Regex(MAIN_MENU_REGEX), end_conv_and_reroute),
+        ],
+        conversation_timeout=600,
+        per_message=False
+    )
     
+    app.add_handler(standalone_data_purchase_conv, group=1)
     app.add_handler(my_service_conv, group=1)
     app.add_handler(manual_purchase_conv, group=1)
     app.add_handler(receipt_conv, group=1)
@@ -273,13 +293,15 @@ def register(app: Application):
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.general.back_to_main_menu"))}$'), start), group=1)
     app.add_handler(CallbackQueryHandler(renewal.handle_renewal_request, pattern=r'^customer_renew_request_'), group=1)
     
+    
     app.add_handler(CallbackQueryHandler(_gatekeeper(panel.show_customer_panel, not_in_builder_mode_filter), pattern=r'^customer_shop$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(service.handle_my_service, not_in_builder_mode_filter), pattern=r'^customer_my_services$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(guide.show_guides_to_customer, not_in_builder_mode_filter), pattern=r'^customer_guides$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(test_account_actions.handle_test_account_request, not_in_builder_mode_filter), pattern=r'^customer_test_account$'), group=1)
 
     if config.SUPPORT_USERNAME:
-        app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.support"))}$'), purchase.handle_support_button), group=1)
+        from modules.customer_chat.actions import show_support_contact
+        app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.support"))}$'), show_support_contact), group=1)
         app.add_handler(CallbackQueryHandler(guide.send_guide_content_to_customer, pattern=r'^customer_show_guide_'), group=1)
         app.add_handler(CallbackQueryHandler(guide.show_guides_to_customer, pattern=r'^customer_back_to_guides$'), group=1)
         app.add_handler(CallbackQueryHandler(guide.close_guide_menu, pattern=r'^close_guide_menu$'), group=1)

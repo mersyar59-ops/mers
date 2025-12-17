@@ -1,5 +1,4 @@
-# FILE: modules/financials/actions/unlimited_plans_admin.py (نسخه اصلاح شده)
-# --- START OF FILE ---
+# FILE: modules/financials/actions/unlimited_plans_admin.py
 
 import html
 import logging
@@ -12,11 +11,12 @@ from telegram.constants import ParseMode
 
 from database.crud import unlimited_plan as crud_unlimited_plan
 from .settings import show_plan_management_menu
-# ✨ FIX: The problematic import line that caused the crash has been removed from here.
 
 LOGGER = logging.getLogger(__name__)
 
-GET_NAME, GET_PRICE, GET_IPS, GET_SORT_ORDER, CONFIRM_ADD = range(5)
+# ✅ اضافه شدن GET_DURATION
+GET_NAME, GET_PRICE, GET_IPS, GET_DURATION, GET_SORT_ORDER, CONFIRM_ADD = range(6)
+
 
 async def manage_unlimited_plans_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from shared.translator import _
@@ -35,9 +35,8 @@ async def manage_unlimited_plans_menu(update: Update, context: ContextTypes.DEFA
         for plan in all_plans:
             status_icon = "✅" if plan.is_active else "❌"
             plan_name_escaped = html.escape(plan.plan_name)
-            plan_text = _("financials.financials_unlimited.plan_list_item", 
-                        status_icon=status_icon, name=plan_name_escaped,
-                        price=f"{plan.price:,}", ips=plan.max_ips)
+            # ✅ اضافه شدن duration
+            plan_text = f"{status_icon} {plan_name_escaped} - {plan.price:,} تومان - {plan.duration_days} روز - {plan.max_ips} کاربر"
             
             plan_buttons = [
                 InlineKeyboardButton(_("financials_unlimited.button_delete"), callback_data=f"unlimplan_delete_{plan.id}"),
@@ -98,7 +97,24 @@ async def get_max_ips(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         return GET_IPS
         
     context.user_data['new_unlimited_plan']['max_ips'] = max_ips
-    text = _("financials_unlimited.ips_saved", ips=max_ips) + _("financials_unlimited.step4_ask_sort_order")
+    # ✅ رفتن به مرحله مدت زمان
+    text = _("financials_unlimited.ips_saved", ips=max_ips) + _("financials_unlimited.step4_ask_duration")
+    await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+    return GET_DURATION
+
+
+# ✅ تابع جدید
+async def get_duration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.translator import _
+    try:
+        duration_days = int(update.message.text.strip())
+        if duration_days <= 0: raise ValueError
+    except (ValueError, TypeError):
+        await update.message.reply_text(_("financials_unlimited.invalid_duration"))
+        return GET_DURATION
+        
+    context.user_data['new_unlimited_plan']['duration_days'] = duration_days
+    text = _("financials_unlimited.duration_saved", duration=duration_days) + _("financials_unlimited.step5_ask_sort_order")
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
     return GET_SORT_ORDER
 
@@ -118,6 +134,7 @@ async def get_sort_order_and_confirm(update: Update, context: ContextTypes.DEFAU
     text += _("financials_unlimited.confirm_name", name=plan_data['plan_name'])
     text += _("financials_unlimited.confirm_price", price=f"{plan_data['price']:,}")
     text += _("financials_unlimited.confirm_ips", ips=plan_data['max_ips'])
+    text += _("financials_unlimited.confirm_duration", duration=plan_data['duration_days'])  # ✅ جدید
     text += _("financials_unlimited.confirm_sort_order", sort_order=plan_data['sort_order'])
     text += _("financials_unlimited.confirm_prompt_question")
     
@@ -203,12 +220,14 @@ async def toggle_plan_status(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await manage_unlimited_plans_menu(update, context)
 
 
+# ✅ آپدیت شده با GET_DURATION
 add_unlimited_plan_conv = ConversationHandler(
     entry_points=[CallbackQueryHandler(start_add_plan, pattern='^unlimplan_add_new$')],
     states={
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_name)],
         GET_PRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_price)],
         GET_IPS: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_max_ips)],
+        GET_DURATION: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_duration)],  # ✅ جدید
         GET_SORT_ORDER: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_sort_order_and_confirm)],
         CONFIRM_ADD: [
             CallbackQueryHandler(save_new_plan, pattern='^unlimplan_confirm_add$'),
@@ -218,5 +237,3 @@ add_unlimited_plan_conv = ConversationHandler(
     fallbacks=[],
     conversation_timeout=600
 )
-
-# --- END OF FILE ---

@@ -14,8 +14,20 @@ from database.models.panel_credential import PanelType
 
 LOGGER = logging.getLogger(__name__)
 
-async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
-    """Factory to create an API object from a panel DB object."""
+async def _get_api_for_panel(panel_or_id) -> Optional[PanelAPI]:
+    """
+    Factory to create an API object.
+    Accepts either a panel DB object or a panel_id (int).
+    """
+    # If panel_id is passed, fetch the panel object
+    if isinstance(panel_or_id, int):
+        panel = await crud_panel.get_panel_by_id(panel_or_id)
+        if not panel:
+            LOGGER.error(f"Panel with ID {panel_or_id} not found.")
+            return None
+    else:
+        panel = panel_or_id
+    
     credentials = {
         'api_url': panel.api_url,
         'username': panel.username,
@@ -26,11 +38,17 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
     
     if panel.panel_type == PanelType.MARZBAN:
         return MarzbanPanel(credentials)
-    elif panel.panel_type == PanelType.PASARGUARD:  # ← جدید
-        return PasarGuardPanel(credentials)
+    
+    elif panel.panel_type == PanelType.SANAEI:
+        from core.panel_api.sanaei import SanaeiPanel
+        return SanaeiPanel(credentials)
+    
     elif panel.panel_type == PanelType.ALIREZA:
         from core.panel_api.xui import XUIPanel
         return XUIPanel(credentials)
+    
+    elif panel.panel_type == PanelType.PASARGUARD:
+        return PasarGuardPanel(credentials)
     
     return None
 

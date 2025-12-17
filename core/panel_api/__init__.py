@@ -9,7 +9,9 @@ from typing import Dict, Any, Optional
 from .base import PanelAPI
 from .marzban import MarzbanPanel
 from .xui import XUIPanel
+from .sanaei import SanaeiPanel
 from .pasarguard import PasarGuardPanel
+
 
 
 def get_panel_api(panel_type: str, credentials: Dict[str, Any]) -> Optional[PanelAPI]:
