@@ -261,7 +261,7 @@ def register(application: Application) -> None:
         CallbackQueryHandler(display.update_user_page, pattern=r'^show_users_page_'),
         CallbackQueryHandler(display.show_user_details, pattern=r'^user_details_'),
         CallbackQueryHandler(display.send_subscription_qr_code_and_link, pattern=r'^sub_link_'),
-        CallbackQueryHandler(modify_user.renew_user_smart, pattern=r'^renew_'),
+        CallbackQueryHandler(modify_user.renew_user_smart, pattern=r'^renew_(?!new_|same_)'),
         CallbackQueryHandler(modify_user.reset_user_traffic, pattern=r'^reset_traffic_'),
         CallbackQueryHandler(modify_user.confirm_delete_user, pattern=r'^delete_'),
         CallbackQueryHandler(modify_user.do_delete_user, pattern=r'^do_delete_user_'),

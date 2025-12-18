@@ -181,6 +181,7 @@
     "user_creation_success_qr_guide": "\n\n2️⃣ اسکن QR کد:\nکد QR بالا را با برنامه خود اسکن کنید.",
     "user_creation_fallback_message": "✅ پرداخت شما تایید شد و سرویس جدیدتان با موفقیت ساخته شد!\n\n👤 **نام کاربری:** `{username}`\n⚠️ متاسفانه لینک اتصال خودکار ساخته نشد. لطفاً از ادمین درخواست کنید.",
     "admin_log_user_created": "\n\n**✅ پرداخت تایید و سرویس `{username}` با موفقیت ساخته شد.**\n(توسط: {admin_name})",
+    "upgrade_success_message": "✅ سرویس شما با موفقیت ارتقا یافت!\n\n👤 یوزرنیم: {username}\n📦 حجم جدید: {volume}\n⏳ مدت: {duration} روز\n\nترافیک شما ریست شد و تنظیمات جدید اعمال گردید.",
     "admin_confirm_user_created": "سرویس جدید با موفقیت برای کاربر فعال شد.",
     "error_processing_plan": "❌ خطایی در پردازش اطلاعات پلن شما رخ داد.",
     "invoice_generation_unavailable": "❌ متاسفانه در حال حاضر امکان صدور فاکتور وجود ندارد.",
@@ -208,12 +209,11 @@
     "renewal_success_customer": "✅ سرویس شما برای کاربر `{username}` با موفقیت برای {days} روز و حجم {gb} گیگابایت تمدید شد.",
     "admin_log_renewal_success": "\n\n✅ سرویس `{username}` توسط {admin_name} تمدید شد.",
     "error_customer_id_not_found": "❌ خطا: کاربر `{username}` به هیچ حساب تلگرامی متصل نیست و نمی‌توان ID مشتری را پیدا کرد. لطفاً ابتدا کاربر را از طریق پنل مدیریت به حساب تلگرامش متصل کنید.",
-        "invoice_wallet_deduction": "\n- کسر از کیف پول: *{amount} تومان*",
+    "invoice_wallet_deduction": "\n- کسر از کیف پول: *{amount} تومان*",
     "invoice_payable_amount": "\n✅ مبلغ نهایی قابل پرداخت: *{amount} تومان*\n",
     "button_pay_with_wallet_full": "پرداخت {price} تومان از کیف پول",
     "invoice_description_renewal": "تمدید اشتراک برای {days} روز ({volume} گیگ)",
     "error_unknown_invoice_type": "❌ **خطا:** نوع فاکتور نامشخص یا پشتیبانی‌نشده است.",
-
     "invoice_number_label": "شماره فاکتور:",
     "invoice_service_details_label": "جزئیات سرویس:",
     "invoice_panel_name_label": "پنل:",
@@ -227,8 +227,8 @@
     "invoice_payable_amount_label": "مبلغ نهایی قابل پرداخت:",
     "invoice_payment_details_label": "اطلاعات پرداخت:",
     "invoice_card_number_label": "شماره کارت:",
-    "invoice_card_holder_label": "به نام:"
-  
+    "invoice_card_holder_label": "به نام:",
+    "new_user_success_customer": "✅ سرویس شما با موفقیت ساخته شد.\n\n📌 نام کاربری: <code>{username}</code>\n🌐 پنل: <b>{panel_name}</b>\n\n(ادمین: {admin_name})"
   },
   "financials_balance": {
     "prompt_for_user_id": "👤 *مدیریت موجودی کاربر*\n\nلطفاً آیدی عددی تلگرام کاربر مورد نظر را وارد کنید:",
@@ -248,9 +248,9 @@
     "button_back_to_wallet_menu": "🔙 بازگشت به منوی کیف پول",
     "button_cancel_amount_entry": "🔙 بازگشت به منوی کاربر",
     "wallet_auto_payment_name_system": "سیستم (کیف پول)",
-        "user_notification_increase": "✅ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) به کیف پول شما اضافه شد.\n\nموجودی جدید شما: {new_balance} تومان",
+    "user_notification_increase": "✅ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) به کیف پول شما اضافه شد.\n\nموجودی جدید شما: {new_balance} تومان",
     "user_notification_decrease": "⚠️ مبلغ {amount} تومان توسط پشتیبان ({admin_name}) از کیف پول شما کسر گردید.\n\nموجودی جدید شما: {new_balance} تومان",
-        "balance_limit_reached": "❌ موجودی این کاربر به سقف {max_balance} تومان رسیده است.",
+    "balance_limit_reached": "❌ موجودی این کاربر به سقف {max_balance} تومان رسیده است.",
     "balance_limit_exceeded": "❌ سقف موجودی {max_balance} تومان است.\n\n💰 موجودی فعلی: {current_balance} تومان\n📊 حداکثر قابل افزایش: {remaining} تومان"
   },
   "financials_gift": {

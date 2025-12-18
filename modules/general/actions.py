@@ -232,26 +232,31 @@ async def end_conv_and_reroute(update: Update, context: ContextTypes.DEFAULT_TYP
     guide_button_text = _("keyboards.customer_main_menu.connection_guide")
     back_button_text = _("keyboards.general.back_to_main_menu")
 
-    # --- CHECK FOR BACK BUTTON FIRST ---
     if text == back_button_text or "بازگشت به منوی اصلی" in str(text):
-        # This is the fix: Stop here, don't go to start()
         await back_to_main_menu_simple(update, context)
-        # The above function raises ApplicationHandlerStop, but we return END just in case
         return ConversationHandler.END
-    # -----------------------------------
 
+    # برای shop و guide که conversation ندارن
     if text == shop_button_text:
         await panel.show_customer_panel(update, context)
-    elif text == services_button_text:
-        await service.handle_my_service(update, context)
+        return ConversationHandler.END
+        
     elif text == guide_button_text:
         await guide.show_guides_to_customer(update, context)
+        return ConversationHandler.END
+        
+    # برای سرویس‌های من که conversation داره
+    elif text == services_button_text:
+        # پاک کردن state قبلی برای جلوگیری از تداخل
+        context.user_data.pop('services_list', None)
+        context.user_data.pop('service_username', None)
+        
+        result = await service.handle_my_service(update, context)
+        return result
+        
     else:
-        # If unknown text, fall back to start (but start now has checks too)
         await start(update, context)
-
-    context.user_data.clear()
-    return ConversationHandler.END
+        return ConversationHandler.END
 
 
 async def notify_admins_on_link(context: ContextTypes.DEFAULT_TYPE, customer: User, marzban_username: str):

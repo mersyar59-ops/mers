@@ -31,7 +31,9 @@
   "username_rule_length": "بین {min} تا {max} حرف باشد.",
   "username_rule_chars": "فقط شامل حروف انگلیسی و اعداد باشد.",
   "username_rule_no_space": "نباید شامل فاصله باشد.",
-  "cancel_instruction": "برای لغو عملیات، از دکمه زیر استفاده کنید."
+  "cancel_instruction": "برای لغو عملیات، از دکمه زیر استفاده کنید.",
+  "upgrade_select_panel": "🔄 **ارتقای سرویس:** {username}\n\nلطفاً پنل مورد نظر را انتخاب کنید:",
+"upgrade_ask_volume": "🔄 **ارتقای سرویس:** {username}\n\nلطفاً حجم جدید را به **گیگابایت** وارد کنید.\n\nحداقل: {min_volume} GB | حداکثر: {max_volume} GB"
   },
 "wallet": {
     "panel_title": "💰 کیف پول شما",
@@ -107,8 +109,11 @@
     "do_not_renew_admin_notification": "ℹ️ **اطلاع‌رسانی عدم تمدید** ℹ️\n\n{user_info}\nنام کاربری در پنل: `{username}`\n\nاین کاربر اعلام کرد که **تمایلی به تمدید ندارد**.",
             "error_no_subscription_info": "⚠️ متاسفانه اطلاعات اشتراک (قیمت و مدت زمان) برای این سرویس ثبت نشده است. لطفاً جهت تمدید به پشتیبانی مراجعه کنید.",
         "admin_alert_missing_info": "⚠️ کاربر برای سرویس `{username}` درخواست تمدید داد، اما اطلاعات اشتراک آن در دیتابیس ناقص یا ثبت نشده است. لطفاً بررسی کنید.",
-        "generating_invoice": "⏳ در حال ایجاد صورتحساب تمدید..."
-  },
+        "generating_invoice": "⏳ در حال ایجاد صورتحساب تمدید...",
+        "choose_renewal_type": "🔄 **تمدید سرویس:** {username}\n\nلطفاً نوع تمدید را انتخاب کنید:",
+    "button_renew_same_plan": "♻️ تمدید با پلن قبلی ({price} تومان)",
+    "button_choose_new_plan": "🛒 انتخاب پلن جدید"
+      },
   "customer_service": {
     "loading": "در حال بررسی سرویس‌های شما...",
     "no_service_linked": "سرویسی به حساب تلگرام شما متصل نیست.",
@@ -174,6 +179,8 @@
     "step2_ask_plan": "✅ نام کاربری <code>{username}</code> انتخاب شد.\n\nمرحله ۲ از ۲: لطفاً یکی از پلن‌های زیر را انتخاب کنید:",
     "plan_not_available": "❌ این پلن دیگر در دسترس نیست.",
     "invoice_preview": "🧾 <b>پیش‌فاکتور پلن نامحدود</b>\n\n👤 نام کاربری: <code>{username}</code>\n🔸 نوع پلن: <b>{plan_name}</b>\n🔸 تعداد کاربر: <b>{max_ips} دستگاه همزمان</b>\n-------------------------------------\n💳 مبلغ قابل پرداخت: <b>{price} تومان</b>\n\nآیا اطلاعات فوق را تایید می‌کنید؟",
-    "purchase_cancelled": "فرآیند خرید پلن نامحدود لغو شد."
+    "purchase_cancelled": "فرآیند خرید پلن نامحدود لغو شد.",
+    "upgrade_select_panel": "🔄 **ارتقای سرویس:** {username}\n\nلطفاً پنل مورد نظر را انتخاب کنید:",
+    "upgrade_select_plan": "🔄 **ارتقای سرویس:** {username}\n\nلطفاً پلن جدید را انتخاب کنید:"
 }
 }

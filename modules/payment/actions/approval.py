@@ -19,6 +19,7 @@ from database.crud import (
     panel_credential as crud_panel,
     bot_managed_user as crud_bot_managed_user
 )
+from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from shared.panel_utils import _get_api_for_panel
 from shared.keyboards import get_customer_main_menu_keyboard
 from core.panel_api.base import PanelAPI
@@ -87,6 +88,8 @@ async def _approve_manual_invoice(context: ContextTypes.DEFAULT_TYPE, invoice: P
 
 async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice: PendingInvoice, query: Update, admin_user):
     from modules.marzban.actions.add_user import add_user_to_panel_from_template
+    from modules.marzban.actions import helpers as marzban_helpers
+    
     customer_id = invoice.user_id
     plan_details = invoice.plan_details
     invoice_id = invoice.invoice_id
@@ -108,6 +111,9 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     price = plan_details.get('price')
     max_ips = plan_details.get('max_ips')
     data_limit_gb = 0 if plan_type == "unlimited" else plan_details.get('volume')
+    
+    # ✅ چک کردن آیا این تمدید با پلن جدید است
+    is_upgrade = plan_details.get('is_upgrade', False)
 
     if not all([marzban_username, data_limit_gb is not None, duration_days is not None, price is not None]):
         await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('financials_payment.error_incomplete_plan_details')}")
@@ -118,69 +124,142 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
         if not api:
             raise Exception(f"Could not create API object for panel ID {panel_id}.")
 
-        new_user_data = await add_user_to_panel_from_template(
-            api=api,
-            panel_id=panel_id,
-            data_limit_gb=data_limit_gb, 
-            expire_days=duration_days, 
-            username=marzban_username, 
-            max_ips=max_ips
-        )
-        if not new_user_data or 'username' not in new_user_data:
-            raise Exception("Failed to create user in panel, received empty response.")
+        if is_upgrade:
+            # ✅ تمدید با پلن جدید - فقط تنظیمات رو تغییر بده
+            # وضعیت فعلی کاربر رو حفظ کن (اگه on_hold بود، on_hold بمونه)
+            user_data = await api.get_user_data(marzban_username)
+            current_status = user_data.get('status', 'active') if user_data else 'active'
+            
+            settings = {
+                "data_limit": int(data_limit_gb * 1024 * 1024 * 1024) if data_limit_gb > 0 else 0,
+            }
+            
+            # اگه on_hold بود، on_hold بمونه با مدت جدید
+            if current_status == 'on_hold':
+                settings["status"] = "on_hold"
+                settings["on_hold_expire_duration"] = duration_days * 24 * 60 * 60
+            else:
+                settings["status"] = "active"
+            
+            # اگه on_hold نیست، expire رو ست کن
+            if current_status != 'on_hold':
+                import datetime
+                current_expire = user_data.get('expire', 0) if user_data else 0
+                now_ts = int(datetime.datetime.now().timestamp())
+                start_ts = current_expire if current_expire and current_expire > now_ts else now_ts
+                new_expire = start_ts + (duration_days * 24 * 60 * 60)
+                settings["expire"] = new_expire
+            
+            if max_ips and max_ips > 0:
+                settings["limit_ip"] = max_ips
+            
+            success, result = await api.modify_user(marzban_username, settings)
+            
+            if not success:
+                raise Exception(f"Failed to upgrade user: {result}")
+            
+            # ریست ترافیک
+            await api.reset_user_traffic(marzban_username)
+            
+            LOGGER.info(f"[Upgrade] Successfully upgraded user '{marzban_username}' with new plan.")
+            
+        else:
+            # ✅ ساخت کاربر جدید (منطق قبلی)
+            new_user_data = await add_user_to_panel_from_template(
+                api=api,
+                panel_id=panel_id,
+                data_limit_gb=data_limit_gb, 
+                expire_days=duration_days, 
+                username=marzban_username, 
+                max_ips=max_ips
+            )
+            if not new_user_data or 'username' not in new_user_data:
+                raise Exception("Failed to create user in panel, received empty response.")
+            
+            marzban_username = new_user_data['username']
+            
     except Exception as e:
-        LOGGER.error(f"Failed to create Marzban user for invoice #{invoice_id}: {e}", exc_info=True)
+        LOGGER.error(f"Failed to create/upgrade Marzban user for invoice #{invoice_id}: {e}", exc_info=True)
         await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('financials_payment.error_creating_user_in_marzban')}")
         return
     
+    # ذخیره اطلاعات
     await crud_user_note.create_or_update_user_note(marzban_username=marzban_username, duration=duration_days, price=price, data_limit_gb=data_limit_gb)
-    LOGGER.info(f"Creating marzban link: username={marzban_username}, customer_id={customer_id}, panel_id={panel_id}")
-    link_result = await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
-    LOGGER.info(f"Link creation result: {link_result}")
+    
+    if not is_upgrade:
+        LOGGER.info(f"Creating marzban link: username={marzban_username}, customer_id={customer_id}, panel_id={panel_id}")
+        link_result = await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
+        LOGGER.info(f"Link creation result: {link_result}")
+    
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
     
     # دریافت کیبورد مشتری
     customer_keyboard = await get_customer_main_menu_keyboard(customer_id)
 
     try:
-        subscription_url = new_user_data.get('subscription_url')
-
-        if subscription_url:
-            # اگر فقط مسیر /sub/... است، دامنه پنل را اضافه کن
-            if subscription_url.startswith("/") and not subscription_url.startswith("http"):
-                base = panel.api_url.rstrip("/")
-                subscription_url = f"{base}{subscription_url}"
-
-            qr_image = qrcode.make(subscription_url)
-            bio = io.BytesIO(); bio.name = 'qrcode.png'; qr_image.save(bio, 'PNG'); bio.seek(0)
-
-            volume_text = _("marzban_display.unlimited") if plan_type == "unlimited" else f"{data_limit_gb} گیگابایت"
-            user_limit_text = _("financials_payment.user_creation_success_message_ips", ips=max_ips) if max_ips else ""
-            caption = _("financials_payment.user_creation_success_message_title")
-            caption += _("financials_payment.user_creation_success_message_location", location=f"*{panel_name}*")
-            caption += _("financials_payment.user_creation_success_message_username", username=f"`{marzban_username}`")
-            caption += _("financials_payment.user_creation_success_message_volume", volume=volume_text)
-            caption += _("financials_payment.user_creation_success_message_duration", duration=duration_days) + user_limit_text
-            caption += _("financials_payment.user_creation_success_connection_intro")
-            caption += f"\n`{subscription_url}`\n"
-            caption += _("financials_payment.user_creation_success_link_guide")
-            caption += _("financials_payment.user_creation_success_qr_guide")
-
-            await context.bot.send_photo(
+        if is_upgrade:
+            # پیام تمدید با پلن جدید
+            volume_text = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} گیگابایت"
+            await context.bot.send_message(
                 chat_id=customer_id,
-                photo=bio,
-                caption=caption,
-                parse_mode=ParseMode.MARKDOWN,
+                text=_("financials_payment.upgrade_success_message",
+                       username=f"<code>{marzban_username}</code>",
+                       volume=volume_text,
+                       duration=duration_days),
+                parse_mode=ParseMode.HTML,
                 reply_markup=customer_keyboard,
             )
-
         else:
-            # ✨ FIX: Added reply_markup
-            await context.bot.send_message(customer_id, _("financials_payment.user_creation_fallback_message", username=f"`{marzban_username}`"), parse_mode=ParseMode.MARKDOWN, reply_markup=customer_keyboard)
+            # پیام ساخت کاربر جدید (منطق قبلی)
+            subscription_url = new_user_data.get('subscription_url') if 'new_user_data' in dir() else None
+
+            if subscription_url:
+                if subscription_url.startswith("/") and not subscription_url.startswith("http"):
+                    base = panel.api_url.rstrip("/")
+                    subscription_url = f"{base}{subscription_url}"
+
+                qr_image = qrcode.make(subscription_url)
+                bio = io.BytesIO(); bio.name = 'qrcode.png'; qr_image.save(bio, 'PNG'); bio.seek(0)
+
+                volume_text = _("marzban_display.unlimited") if plan_type == "unlimited" else f"{data_limit_gb} گیگابایت"
+                user_limit_text = _("financials_payment.user_creation_success_message_ips", ips=max_ips) if max_ips else ""
+                caption = _("financials_payment.user_creation_success_message_title")
+                caption += _("financials_payment.user_creation_success_message_location", location=f"*{panel_name}*")
+                caption += _("financials_payment.user_creation_success_message_username", username=f"`{marzban_username}`")
+                caption += _("financials_payment.user_creation_success_message_volume", volume=volume_text)
+                caption += _("financials_payment.user_creation_success_message_duration", duration=duration_days) + user_limit_text
+                caption += _("financials_payment.user_creation_success_connection_intro")
+                caption += f"\n`{subscription_url}`\n"
+                caption += _("financials_payment.user_creation_success_link_guide")
+                caption += _("financials_payment.user_creation_success_qr_guide")
+
+                # ✅ دکمه راهنمای اتصال
+                guide_keyboard = InlineKeyboardMarkup([
+                    [InlineKeyboardButton(_("keyboards.inline_keyboards.general.connection_guide"), callback_data="show_connection_guides")]
+                ])
+
+                await context.bot.send_photo(
+                    chat_id=customer_id,
+                    photo=bio,
+                    caption=caption,
+                    parse_mode=ParseMode.MARKDOWN,
+                    reply_markup=guide_keyboard,
+                )
+
+                # ✅ ارسال منوی اصلی جداگانه
+                await context.bot.send_message(
+                    chat_id=customer_id,
+                    text=_("general.returned_to_main_menu"),
+                    reply_markup=customer_keyboard,
+                )
+            else:
+                await context.bot.send_message(customer_id, _("financials_payment.user_creation_fallback_message", username=f"`{marzban_username}`"), parse_mode=ParseMode.MARKDOWN, reply_markup=customer_keyboard)
+                
     except Exception as e:
         LOGGER.error(f"Failed to send success message to customer {customer_id} for invoice #{invoice_id}: {e}", exc_info=True)
     
-    final_caption = f"{query.message.caption}{_('financials_payment.admin_log_user_created_on_panel', username=f'<code>{marzban_username}</code>', panel_name=f'<b>{panel_name}</b>', admin_name=admin_user.full_name)}"
+    action_text = "ارتقا یافت" if is_upgrade else "ساخته شد"
+    final_caption = f"{query.message.caption}\n\n✅ کاربر <code>{marzban_username}</code> روی پنل <b>{panel_name}</b> {action_text}.\n(ادمین: {admin_user.full_name})"
     await query.edit_message_caption(caption=final_caption, parse_mode=ParseMode.HTML)
     
     volume_text_log = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} GB"

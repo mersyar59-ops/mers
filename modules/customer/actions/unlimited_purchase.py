@@ -72,20 +72,28 @@ async def _get_user_from_all_panels(username: str) -> Optional[Dict[str, Any]]:
     return None
 
 async def start_unlimited_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    context.user_data.clear()
+    # ✅ چک کردن آیا این ارتقای سرویس موجود است
+    upgrade_username = context.user_data.get('upgrade_username')
+    
+    if not upgrade_username:
+        # خرید جدید - پاک کن
+        context.user_data.clear()
     
     keyboard = await _build_panel_selection_keyboard()
     if not keyboard:
         await update.effective_message.reply_text(_("panel_manager.add.no_panels_configured"), reply_markup=await get_customer_shop_keyboard())
         return ConversationHandler.END
 
-    text = _("unlimited_purchase.step0_ask_panel")
+    if upgrade_username:
+        text = _("unlimited_purchase.upgrade_select_panel", username=f"`{upgrade_username}`")
+    else:
+        text = _("unlimited_purchase.step0_ask_panel")
     
     if update.callback_query:
         await update.callback_query.answer()
-        await update.effective_message.edit_text(text, reply_markup=keyboard)
+        await update.effective_message.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
     else:
-        await update.effective_message.reply_text(text, reply_markup=keyboard)
+        await update.effective_message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
 
     return SELECT_PANEL
 
@@ -96,7 +104,30 @@ async def select_panel_and_ask_username(update: Update, context: ContextTypes.DE
     
     panel_id = int(query.data.split('_')[-1])
     context.user_data['unlimited_plan'] = {'panel_id': panel_id}
+    
+    # ✅ چک کردن آیا این ارتقا است
+    upgrade_username = context.user_data.get('upgrade_username')
+    
+    if upgrade_username:
+        # ارتقا - مستقیم برو به انتخاب پلن
+        context.user_data['unlimited_plan']['username'] = upgrade_username
+        
+        active_plans = await crud_unlimited_plan.get_active_unlimited_plans()
+        if not active_plans:
+            await query.edit_message_text(_("unlimited_purchase.no_plans_available"), reply_markup=await get_customer_shop_keyboard())
+            return ConversationHandler.END
 
+        keyboard_rows = [
+            [InlineKeyboardButton(_("unlimited_purchase.plan_button_format", name=p.plan_name, price=f"{p.price:,}"), callback_data=f"unlim_select_{p.id}")] 
+            for p in active_plans
+        ]
+        keyboard_rows.append([_get_cancel_button()])
+        
+        text = _("unlimited_purchase.upgrade_select_plan", username=f"`{upgrade_username}`")
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.MARKDOWN)
+        return CHOOSE_PLAN
+    
+    # خرید جدید - بپرس username
     text = (
         f"💎 <b>{_('unlimited_purchase.title')}</b>\n\n"
         f"{_('unlimited_purchase.step1_ask_username_v2')}\n\n"
@@ -198,16 +229,21 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
     )
 
     # Step 2: Prepare details for the invoice itself
+    # ✅ چک کردن آیا این تمدید با پلن جدید است
+    upgrade_username = context.user_data.get('upgrade_username')
+    
     plan_details_for_invoice = {
         "invoice_type": "NEW_USER_UNLIMITED",
-        "username": plan_data['username'],
+        "username": upgrade_username if upgrade_username else plan_data['username'],
         "plan_id": plan_data['plan_id'],
         "plan_name": plan_data['plan_name'],
         "max_ips": plan_data['max_ips'],
         "price": plan_data['price'],
         "panel_id": plan_data.get('panel_id'),
-        "duration": duration_days,  # ✅ از پلن
-        "volume": 0
+        "duration": duration_days,
+        "volume": 0,
+        "plan_type": "unlimited",
+        "is_upgrade": True if upgrade_username else False
     }
     
     # Step 3: Delete the previous message and send the invoice
@@ -216,7 +252,8 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
 
     if not invoice:
         await context.bot.send_message(chat_id=user_id, text=_("customer_service.system_error_retry"))
-
+        
+    context.user_data.pop('upgrade_username', None)
     context.user_data.clear()
     return ConversationHandler.END
 

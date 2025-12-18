@@ -27,3 +27,9 @@ tests/
 # Claude Context (private)
 CLAUDE_CONTEXT.md
 .claude_context
+
+# Health Check Scripts
+project_health_check.py
+health_report.txt
+fix_allow_reentry.py
+_backup_*/
