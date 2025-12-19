@@ -61,9 +61,16 @@ async def close_wallet_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.message.delete()
     except Exception:
         pass
+
+    # ✅ FIX: Show "returned to menu" instead of welcome message
+    from shared.keyboards import get_customer_main_menu_keyboard
     
-    await send_main_menu(update, context)
+    user_id = update.effective_user.id
+    await context.bot.send_message(
+        chat_id=user_id,
+        text=_("general.returned_to_main_menu"),
+        reply_markup=await get_customer_main_menu_keyboard(user_id)
+    )
+    
     context.user_data.pop('wallet_panel_message', None)
     return ConversationHandler.END
-
-# --- END OF FILE modules/customer/actions/wallet.py ---

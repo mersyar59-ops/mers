@@ -39,14 +39,13 @@ async def show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
         ]
     ]
 
-    if is_wallet_enabled:
-        keyboard_rows.append([
-            InlineKeyboardButton(_("financials_settings.button_wallet_settings"), callback_data="admin_wallet_settings"),
-            InlineKeyboardButton(_("financials_settings.button_gift_management"), callback_data="admin_gift_management")
-        ])
-        keyboard_rows.append([
-            InlineKeyboardButton(_("financials_settings.button_balance_management"), callback_data="admin_manage_balance")
-        ])
+    keyboard_rows.append([
+        InlineKeyboardButton(_("financials_settings.button_wallet_settings"), callback_data="admin_wallet_settings"),
+        InlineKeyboardButton(_("financials_settings.button_gift_management"), callback_data="admin_gift_management")
+    ])
+    keyboard_rows.append([
+        InlineKeyboardButton(_("financials_settings.button_balance_management"), callback_data="admin_manage_balance")
+    ])
 
     keyboard_rows.append(
         [InlineKeyboardButton(_("financials_settings.button_back_to_settings"), callback_data="back_to_main_settings")]

@@ -182,9 +182,10 @@
       "back_to_financial_settings": "🔙 بازگشت به تنظیمات مالی"
     }
   },
-  "bot_texts": {
-    "set_start_text": "✏️ تنظیم متن استارت"
-  },
+    "bot_texts": {
+        "set_start_text": "✏️ تنظیم متن استارت",
+        "set_gift_text": "🎁 تنظیم متن هدیه"
+    },
   "panel_management": {
     "add_panel": "➕ افزودن پنل",
     "list_panels": "📜 لیست پنل‌ها",

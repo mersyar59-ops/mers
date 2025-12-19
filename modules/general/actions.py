@@ -157,8 +157,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 welcome_gift = bot_settings.get('welcome_gift_amount', 0)
                 if welcome_gift > 0:
                     await crud_user.increase_wallet_balance(user.id, Decimal(welcome_gift))
-                    gift_message = _("general.welcome_gift_received", amount=f"{welcome_gift:,}")
-                    await context.bot.send_message(chat_id=user.id, text=gift_message)
+                    context.application.create_task(
+                        _send_gift_message_delayed(context, user.id, welcome_gift)
+                    )
         except Exception as e:
             LOGGER.error(_("errors.db_user_save_failed", user_id=user.id, error=e))
 
@@ -337,3 +338,29 @@ async def back_to_main_menu_simple(update: Update, context: ContextTypes.DEFAULT
     )
 
     raise ApplicationHandlerStop
+async def _send_gift_message_delayed(context: ContextTypes.DEFAULT_TYPE, user_id: int, amount: int):
+    """Send welcome gift message with delay and big formatting."""
+    import asyncio
+    await asyncio.sleep(3)
+    
+    # Get custom gift text from settings
+    bot_settings = await crud_bot_setting.load_bot_settings()
+    custom_gift_text = bot_settings.get('gift_text', '')
+    
+    if custom_gift_text:
+        gift_message = custom_gift_text.replace('{amount}', f"{amount:,}")
+    else:
+        gift_message = f"""
+🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁
+
+🎉 *تبریک!*
+
+💰 *{amount:,} تومان*
+هدیه خوش‌آمدگویی به کیف پول شما اضافه شد!
+
+🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁
+"""
+    try:
+        await context.bot.send_message(chat_id=user_id, text=gift_message, parse_mode=ParseMode.MARKDOWN)
+    except Exception as e:
+        LOGGER.warning(f"Failed to send welcome gift message to {user_id}: {e}")

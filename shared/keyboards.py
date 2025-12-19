@@ -131,6 +131,7 @@ def get_bot_texts_keyboard() -> ReplyKeyboardMarkup:
     """Keyboard for bot texts settings menu."""
     keyboard = [
         [KeyboardButton(_("keyboards.bot_texts.set_start_text"))],
+        [KeyboardButton(_("keyboards.bot_texts.set_gift_text"))],
         [KeyboardButton(_("keyboards.helper_tools.back_to_helper_tools"))]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
@@ -194,8 +195,7 @@ def get_back_to_main_menu_keyboard() -> ReplyKeyboardMarkup:
     )
 
 async def get_customer_view_for_admin_keyboard() -> ReplyKeyboardMarkup:
-    bot_settings = await crud_bot_setting.load_bot_settings()
-    is_wallet_enabled = bot_settings.get('is_wallet_enabled', False)
+
 
     # --- FIX: All keys now use the 'keyboards.' namespace ---
     keyboard_layout = [
@@ -206,8 +206,7 @@ async def get_customer_view_for_admin_keyboard() -> ReplyKeyboardMarkup:
         KeyboardButton(_("keyboards.customer_main_menu.test_account"))
     ]
     keyboard_layout.append(second_row)
-    if is_wallet_enabled: 
-        keyboard_layout.append([KeyboardButton(_("keyboards.customer_main_menu.wallet_charge"))])
+    keyboard_layout.append([KeyboardButton(_("keyboards.customer_main_menu.wallet_charge"))])
     last_row = [KeyboardButton(_("keyboards.customer_main_menu.connection_guide"))]
     if config.SUPPORT_USERNAME:
         last_row.append(KeyboardButton(_("keyboards.customer_main_menu.support")))

@@ -436,6 +436,7 @@ async def toggle_sub_creation(update: Update, context: ContextTypes.DEFAULT_TYPE
 # ============ BOT TEXTS SETTINGS ============
 
 GET_START_TEXT = 30
+GET_GIFT_TEXT = 31
 
 def get_bot_texts_keyboard():
     """Import here to avoid circular imports."""
@@ -500,6 +501,46 @@ async def process_start_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     return ConversationHandler.END
 
+async def prompt_for_gift_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show current gift text and ask for new one."""
+    from shared.keyboards import get_cancel_keyboard
+
+    bot_settings = await crud_bot_setting.load_bot_settings()
+    current_text = bot_settings.get('gift_text', '')
+
+    if current_text:
+        text = translator.get("bot_settings.bot_texts.gift_text.prompt", current=current_text)
+    else:
+        text = translator.get("bot_settings.bot_texts.gift_text.prompt_no_current")
+
+    await update.message.reply_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=get_cancel_keyboard()
+    )
+    return GET_GIFT_TEXT
+
+
+async def process_gift_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Save the new gift text."""
+    from shared.keyboards import get_bot_texts_keyboard
+
+    new_text = update.message.text.strip()
+
+    if new_text.lower() in ['حذف', 'پیش‌فرض', 'reset']:
+        await crud_bot_setting.save_bot_settings({'gift_text': ''})
+        await update.message.reply_text(
+            translator.get("bot_settings.bot_texts.gift_text.reset_success"),
+            reply_markup=get_bot_texts_keyboard()
+        )
+    else:
+        await crud_bot_setting.save_bot_settings({'gift_text': new_text})
+        await update.message.reply_text(
+            translator.get("bot_settings.bot_texts.gift_text.success"),
+            reply_markup=get_bot_texts_keyboard()
+        )
+
+    return ConversationHandler.END
 
 async def back_to_bot_texts_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Go back to bot texts menu."""
