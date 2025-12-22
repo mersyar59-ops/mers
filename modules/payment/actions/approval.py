@@ -215,7 +215,14 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
 
             if subscription_url:
                 if subscription_url.startswith("/") and not subscription_url.startswith("http"):
-                    base = panel.api_url.rstrip("/")
+                    # ✅ FIX: Use sub_domain if available, otherwise fall back to api_url
+                    if hasattr(panel, 'sub_domain') and panel.sub_domain:
+                        base = panel.sub_domain.rstrip("/")
+                        # اگه sub_domain پروتکل نداره، اضافه کن
+                        if not base.startswith("http"):
+                            base = f"https://{base}"
+                    else:
+                        base = panel.api_url.rstrip("/")
                     subscription_url = f"{base}{subscription_url}"
 
                 qr_image = qrcode.make(subscription_url)

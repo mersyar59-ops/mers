@@ -97,6 +97,17 @@ def register(application: Application) -> None:
         conversation_timeout=300
     )
 
+    sub_domain_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(admin_only(panel_actions.prompt_set_subscription), pattern=r'^set_subscription_')],
+        states={
+            201: [MessageHandler(filters.TEXT & ~filters.COMMAND, panel_actions.save_sub_domain)],
+        },
+        fallbacks=[CommandHandler('cancel', end_conv_and_go_to_main_menu)],
+        map_to_parent={ ConversationHandler.END: MANAGE_PANEL_MENU },
+        conversation_timeout=300
+    )
+
+
     manage_panel_conv = ConversationHandler(
         entry_points=[MessageHandler(filters.Regex(f'^{PANEL_MANAGEMENT_TEXT}$'), admin_only_conv(panel_actions.show_panel_management_menu))],
         states={
@@ -105,6 +116,8 @@ def register(application: Application) -> None:
                 template_conv,
                 add_panel_conv,
                 sub_port_conv,  # ✅ اضافه شده
+                sub_domain_conv,
+
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND &
                     ~filters.Regex(f'^{ADD_PANEL_TEXT}$') &

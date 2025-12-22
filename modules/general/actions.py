@@ -74,7 +74,7 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         custom_start_text = bot_settings.get('start_text', '')
         
         # Build greeting with user name
-        greeting = f"سلام {html.escape(user.first_name)} عزیز!\n\n"
+        greeting = _("general.greeting", first_name=html.escape(user.first_name))
         
         if custom_start_text:
             # Replace placeholders
@@ -135,18 +135,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_return_from_conv:
         LOGGER.critical(f"!!!!!! [CRITICAL LOG] Fresh 'start' CALLED for user {user.id}. !!!!!!")
         if not await is_bot_active() and not await is_admin(user.id):
-            await update.message.reply_markdown(
-                "**🛠 ربات در حال تعمیر و به‌روزرسانی است**\n\n"
-                "در حال حاضر امکان پاسخگویی وجود ندارد. لطفاً کمی بعد دوباره تلاش کنید.\n\n"
-                "از شکیبایی شما سپاسگزاریم."
-            )
+            await update.message.reply_markdown(_("general.bot_under_maintenance"))
             return
                 # Check if user is blocked
         if await is_user_blocked(user.id) and not await is_admin(user.id):
-            await update.message.reply_markdown(
-                "**🚫 دسترسی شما مسدود شده است**\n\n"
-                "در صورت نیاز با پشتیبانی تماس بگیرید."
-            )
+            await update.message.reply_markdown(_("general.user_blocked"))
             return
         
         try:
@@ -350,16 +343,7 @@ async def _send_gift_message_delayed(context: ContextTypes.DEFAULT_TYPE, user_id
     if custom_gift_text:
         gift_message = custom_gift_text.replace('{amount}', f"{amount:,}")
     else:
-        gift_message = f"""
-🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁
-
-🎉 *تبریک!*
-
-💰 *{amount:,} تومان*
-هدیه خوش‌آمدگویی به کیف پول شما اضافه شد!
-
-🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁
-"""
+        gift_message = _("general.welcome_gift_message", amount=f"{amount:,}")
     try:
         await context.bot.send_message(chat_id=user_id, text=gift_message, parse_mode=ParseMode.MARKDOWN)
     except Exception as e:

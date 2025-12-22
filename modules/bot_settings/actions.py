@@ -509,9 +509,11 @@ async def prompt_for_gift_text(update: Update, context: ContextTypes.DEFAULT_TYP
     current_text = bot_settings.get('gift_text', '')
 
     if current_text:
-        text = translator.get("bot_settings.bot_texts.gift_text.prompt", current=current_text)
+        # ✅ کلید صحیح
+        text = _("bot_settings.bot_texts.gift_text.prompt", current=current_text)
     else:
-        text = translator.get("bot_settings.bot_texts.gift_text.prompt_no_current")
+        # ✅ کلید صحیح
+        text = _("bot_settings.bot_texts.gift_text.prompt_no_current")
 
     await update.message.reply_text(
         text,
@@ -526,17 +528,22 @@ async def process_gift_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     from shared.keyboards import get_bot_texts_keyboard
 
     new_text = update.message.text.strip()
+    
+    # ✅ چک کردن دکمه بازگشت
+    back_button_text = _("keyboards.helper_tools.back_to_helper_tools")
+    if new_text == back_button_text:
+        return ConversationHandler.END
 
     if new_text.lower() in ['حذف', 'پیش‌فرض', 'reset']:
         await crud_bot_setting.save_bot_settings({'gift_text': ''})
         await update.message.reply_text(
-            translator.get("bot_settings.bot_texts.gift_text.reset_success"),
+            _("bot_settings.bot_texts.gift_text.reset_success"),  # ✅ کلید صحیح
             reply_markup=get_bot_texts_keyboard()
         )
     else:
         await crud_bot_setting.save_bot_settings({'gift_text': new_text})
         await update.message.reply_text(
-            translator.get("bot_settings.bot_texts.gift_text.success"),
+            _("bot_settings.bot_texts.gift_text.success"),  # ✅ کلید صحیح
             reply_markup=get_bot_texts_keyboard()
         )
 

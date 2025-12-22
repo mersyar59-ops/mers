@@ -1,26 +1,26 @@
-# FILE: bot.py (WINDOWS FIXED VERSION)
+# FILE: bot.py (UPDATED WITH APScheduler)
 
 import logging
 import logging.handlers
 import sys
 import os
 import argparse
-import asyncio # <--- اضافه شد
-import platform # <--- اضافه شد
-
+import asyncio
+import platform
 from telegram import Update
 from telegram.ext import (
     Application, ApplicationBuilder, ContextTypes, MessageHandler,
     CallbackQueryHandler, filters, TypeHandler, PicklePersistence
 )
 from telegram.ext import CommandHandler
+from aiohttp import web
 from config import config
 from shared.translator import init_translator
 from core.panel_api.marzban import close_marzban_client
 from database import engine as db_engine
 
 # ==========================================
-# 🔧 WINDOWS FIX (مهم برای اجرای روی ویندوز)
+# 🔧 WINDOWS FIX
 # ==========================================
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -31,8 +31,10 @@ init_translator()
 LOG_FILE = "bot.log"
 LOGGER = logging.getLogger(__name__)
 
+
 def setup_logging():
-    if logging.getLogger().hasHandlers(): return
+    if logging.getLogger().hasHandlers():
+        return
     log_formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     file_handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=5*1024*1024, backupCount=5, encoding='utf-8')
     file_handler.setFormatter(log_formatter)
@@ -46,7 +48,9 @@ def setup_logging():
     root_logger.addHandler(console_handler)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("telegram.ext").setLevel(logging.DEBUG)
+    logging.getLogger("apscheduler").setLevel(logging.INFO)  # ✅ اضافه شد
     LOGGER.info("Logging configured successfully.")
+
 
 async def debug_update_logger(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
@@ -57,21 +61,36 @@ async def debug_update_logger(update: Update, context: ContextTypes.DEFAULT_TYPE
     except Exception as e:
         LOGGER.error(f"Error in debug_update_logger: {e}")
 
+
 async def update_user_activity(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     from database.crud import user as crud_user
     user = getattr(update, 'effective_user', None)
     if user:
         await crud_user.update_last_activity(user.id)
 
+
 async def post_shutdown(application: Application):
     LOGGER.info("Shutdown signal received. Closing resources...")
+    
+    # ✅ اضافه شد: توقف APScheduler
+    try:
+        from modules.jobs import get_scheduler
+        scheduler = get_scheduler()
+        if scheduler:
+            await scheduler.stop()
+            LOGGER.info("APScheduler stopped gracefully.")
+    except Exception as e:
+        LOGGER.warning(f"Error stopping scheduler: {e}")
+    
     await close_marzban_client()
     LOGGER.info("HTTPX client closed gracefully.")
     await db_engine.close_db()
     LOGGER.info("Database engine (SQLAlchemy) closed gracefully.")
 
+
 async def heartbeat(context: ContextTypes.DEFAULT_TYPE):
     LOGGER.info("❤️ Heartbeat: Bot is alive and the JobQueue is running.")
+
 
 async def post_init(application: Application):
     """
@@ -92,9 +111,17 @@ async def post_init(application: Application):
     else:
         LOGGER.warning("No AUTHORIZED_USER_IDS found. Daily jobs will not have a target admin.")
 
+    # ✅ اضافه شد: راه‌اندازی APScheduler
+    try:
+        from modules.jobs import init_scheduler
+        await init_scheduler(application)
+        LOGGER.info("✅ APScheduler initialized successfully.")
+    except Exception as e:
+        LOGGER.error(f"❌ Failed to initialize APScheduler: {e}", exc_info=True)
+
     LOGGER.info("Registering all application handlers...")
 
-    # 2. ایمپورت کردن ماژول‌ها (درون تابع)
+    # ایمپورت کردن ماژول‌ها
     from modules.general import handler as general_handler
     from modules.marzban import handler as marzban_handler
     from modules.customer import handler as customer_handler
@@ -107,13 +134,11 @@ async def post_init(application: Application):
     from modules.panel_manager import handler as panel_manager_handler
     from modules.stats import handler as stats_handler
     from modules.search import handler as search_handler
-    
-    # ماژول‌های تغییر یافته
     from modules import support_panel
     from modules import customer_chat
     from modules.admin_manager import handler as admin_manager_handler
 
-    # 3. ثبت هندلرها
+    # ثبت هندلرها
     general_handler.register_gatekeeper(application)
     application.add_handler(TypeHandler(Update, update_user_activity), group=-1)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, debug_update_logger), group=-1)
@@ -139,7 +164,17 @@ async def post_init(application: Application):
     from shared.callbacks import main_menu_fallback
     application.add_handler(CommandHandler("cancel", main_menu_fallback), group=1)
 
+        # راه‌اندازی webhook routes برای پنل‌ها
+    try:
+        from modules.jobs.webhook import setup_webhook_routes
+        if hasattr(application, 'web_app') and application.web_app:
+            setup_webhook_routes(application.web_app, application)
+            LOGGER.info("✅ Panel webhook routes initialized")
+    except Exception as e:
+        LOGGER.warning(f"Could not setup panel webhook routes: {e}")
+
     LOGGER.info("All handlers registered successfully.")
+
 
 def main() -> None:
     setup_logging()
@@ -164,12 +199,11 @@ def main() -> None:
         .build()
     )
 
-    from modules.reminder.actions.jobs import cleanup_expired_test_accounts
-    
+    # ✅ تغییر: فقط heartbeat با PTB JobQueue
+    # بقیه جاب‌ها با APScheduler مدیریت می‌شوند
     if application.job_queue:
         application.job_queue.run_repeating(heartbeat, interval=3600, first=10, name="heartbeat")
-        application.job_queue.run_repeating(cleanup_expired_test_accounts, interval=3600, first=60, name="cleanup_test_accounts")
-        LOGGER.info("❤️ Heartbeat and Test Account Cleanup jobs scheduled.")
+        LOGGER.info("❤️ Heartbeat job scheduled with PTB JobQueue.")
 
     # --- Webhook / Polling Setup ---
     BOT_DOMAIN = os.getenv("BOT_DOMAIN")
@@ -194,6 +228,7 @@ def main() -> None:
             secret_token=WEBHOOK_SECRET_TOKEN,
             allowed_updates=Update.ALL_TYPES
         )
+
 
 if __name__ == '__main__':
     try:

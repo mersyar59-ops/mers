@@ -13,5 +13,11 @@
     "reply_from_support": "📬 **پاسخ پشتیبانی:**\n\n{message}",
     "conversation_expired": "⏰ زمان پاسخ‌دهی به این پیام به پایان رسیده است.",
     "conversation_closed_customer": "📋 مکالمه توسط پشتیبانی بسته شد.\nاگر سوال دیگری دارید، دوباره پیام دهید.",
-    "conversation_closed_admin": "✅ مکالمه بسته شد."
+    "conversation_closed_admin": "✅ مکالمه بسته شد.",
+    "no_username": "ندارد",
+    "error_processing": "❌ خطا در پردازش درخواست.",
+    "error_user_not_found": "❌ خطا: کاربر مقصد یافت نشد.",
+    "support_reply_prefix": "📬 **پاسخ پشتیبانی:**",
+    "error_sending_photo": "❌ خطا در ارسال عکس: {error}",
+    "error_sending_message": "❌ خطا در ارسال پیام به کاربر: {error}"
 }

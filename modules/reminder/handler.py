@@ -9,7 +9,7 @@ from telegram.ext import (
 
 # 1. وارد کردن ConversationHandler اصلی (که fallbacks ندارد)
 from .actions.daily_note import daily_notes_conv
-from .actions import jobs, settings
+from .actions import settings
 from shared.keyboards import get_notes_management_keyboard
 from modules.marzban.actions import note
 
@@ -67,9 +67,4 @@ def register(application: Application) -> None:
     application.add_handler(MessageHandler(filters.Regex('^📓 مدیریت یادداشت‌ها$'), show_notes_management_menu), group=1)
     application.add_handler(MessageHandler(filters.Regex('^👤 اشتراک‌های ثبت‌شده$'), note.list_users_with_subscriptions), group=1)
 
-    if application.job_queue:
-        application.job_queue.run_once(
-            callback=lambda ctx: jobs.schedule_initial_daily_job(application),
-            when=5,
-            name="initial_job_scheduler"
-        )
+

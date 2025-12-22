@@ -29,6 +29,8 @@ from shared.keyboards import get_connection_guide_keyboard
 from shared.auth import is_user_admin
 from core.panel_api.base import PanelAPI
 from core.panel_api.marzban import MarzbanPanel
+from core.panel_api.sanaei import SanaeiPanel
+
 # ✨ اضافه شدن ایمپورت‌های جدید برای پشتیبانی از پنل‌های دیگر
 from core.panel_api.pasarguard import PasarGuardPanel
 from core.panel_api.xui import XUIPanel
@@ -45,8 +47,11 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
         credentials = {
             'api_url': panel.api_url,
             'username': panel.username,
-            'password': panel.password
+            'password': panel.password,
+            'sub_port': getattr(panel, "sub_port", None),
+            'sub_path': getattr(panel, "sub_path", None),
         }
+
 
         # ✨ پشتیبانی کامل از همه پنل‌ها
         if panel.panel_type == PanelType.MARZBAN:
@@ -57,7 +62,10 @@ async def _get_api_for_panel(panel) -> Optional[PanelAPI]:
             
         elif panel.panel_type == PanelType.ALIREZA: # همان X-UI
             return XUIPanel(credentials)
-            
+        
+        elif panel.panel_type == PanelType.SANAEI:
+            return SanaeiPanel(credentials)
+
         else:
             LOGGER.warning(f"Unsupported panel type in test account: {panel.panel_type}")
             return None
@@ -378,12 +386,13 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
     else:
         await update.message.reply_text(text=caption_text, parse_mode=ParseMode.HTML, disable_web_page_preview=True, reply_markup=reply_markup)
 
-    if all_links:
+    if all_links and panel_for_test.panel_type != PanelType.MARZBAN:
         links_str = "\n".join([f"<code>{html.escape(link)}</code>" for link in all_links])
         await update.message.reply_text(
             translator.get("customer.test_account.individual_links_title") + "\n\n" + links_str,
             parse_mode=ParseMode.HTML, disable_web_page_preview=True
         )
+
 
     # لاگ ادمین
     user_is_admin = await is_user_admin(user.id)

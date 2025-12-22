@@ -1,10 +1,11 @@
-# FILE: shared/translator.py (FINAL VERSION with Backward Compatibility)
+# FILE: shared/translator.py (COMBINED VERSION)
 
 import json
 import os
 import logging
 
 LOGGER = logging.getLogger(__name__)
+
 
 class Translator:
     def __init__(self):
@@ -14,15 +15,14 @@ class Translator:
     def load_language(self, lang_code="fa"):
         """
         Loads all .json language files from disk into the cache.
-        Each file is loaded under its own namespace (the filename).
         """
-        LOGGER.info(f"--- [Translator] Loading/Reloading language '{lang_code}' ---")
+        LOGGER.info(f"--- [Translator] Loading language '{lang_code}' ---")
         
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         lang_dir = os.path.join(project_root, 'strings', lang_code)
         
         if not os.path.isdir(lang_dir):
-            LOGGER.error(f"[Translator] FATAL: Language directory not found at: {lang_dir}")
+            LOGGER.error(f"[Translator] Language directory not found: {lang_dir}")
             return
 
         new_translations = {}
@@ -36,68 +36,112 @@ class Translator:
                     data = json.load(f)
                     new_translations[namespace] = data
             except Exception as e:
-                LOGGER.error(f"[Translator] Failed to load '{file_name}' into namespace '{namespace}': {e}")
+                LOGGER.error(f"[Translator] Failed to load '{file_name}': {e}")
         
         self._translations_cache = new_translations
         total_keys = sum(len(v) for v in self._translations_cache.values() if isinstance(v, dict))
-        LOGGER.info(f"--- [Translator] Language '{lang_code}' loaded with {len(self._translations_cache)} namespaces and {total_keys} total keys. ---")
+        LOGGER.info(f"--- [Translator] Loaded {len(self._translations_cache)} namespaces, {total_keys} keys ---")
 
     def get(self, key, **kwargs):
         """
         Retrieves a translation string with backward compatibility.
-        1. Tries the modern, namespaced key (e.g., 'marzban.marzban_display.title').
-        2. If not found, it tries a legacy, non-namespaced key by searching
-           through all top-level namespaces (e.g., 'marzban_display.title').
-        3. If still not found, it triggers a reload and tries both methods again.
+        
+        Supports:
+        1. Modern: 'namespace.key.subkey' (e.g., 'marzban.marzban_display.title')
+        2. Legacy: 'key.subkey' (e.g., 'marzban_display.title') - searches all namespaces
         """
-        # --- Attempt 1: Try the modern, fully qualified key first ---
-        try:
-            return self._get_from_dict(self._translations_cache, key, **kwargs)
-        except KeyError:
-            pass  # Key not found, proceed to legacy check
+        if not self._translations_cache:
+            self.load_language("fa")
 
-        # --- Attempt 2: Try legacy (non-namespaced) key ---
-        if '.' in key:
-            try:
-                for namespace in self._translations_cache.values():
-                    if isinstance(namespace, dict):
-                        try:
-                            return self._get_from_dict(namespace, key, **kwargs)
-                        except KeyError:
-                            continue # Not in this namespace, try next
-            except (KeyError, TypeError):
-                 pass
+        if '.' not in key:
+            LOGGER.warning(f"[Translator] Invalid key format: '{key}'")
+            return key
 
-        # --- If both attempts fail, trigger a reload and try everything again ---
+        # --- Method 1: Try as namespace.path (modern format) ---
+        result = self._try_namespaced_key(key, **kwargs)
+        if result is not None:
+            return result
+
+        # --- Method 2: Try legacy format (search all namespaces) ---
+        result = self._try_legacy_key(key, **kwargs)
+        if result is not None:
+            return result
+
+        # --- Method 3: Reload and retry ---
         if not self._is_reloading:
-            LOGGER.warning(f"[Translator] Key '{key}' not found. Triggering automatic reload.")
+            LOGGER.debug(f"[Translator] Key '{key}' not found, reloading...")
             self._is_reloading = True
             self.load_language("fa")
             self._is_reloading = False
             
-            # --- Attempt 3: Retry modern key after reload ---
-            try:
-                return self._get_from_dict(self._translations_cache, key, **kwargs)
-            except KeyError:
-                pass
+            # Retry modern
+            result = self._try_namespaced_key(key, **kwargs)
+            if result is not None:
+                return result
+            
+            # Retry legacy
+            result = self._try_legacy_key(key, **kwargs)
+            if result is not None:
+                return result
 
-            # --- Attempt 4: Retry legacy key after reload ---
-            if '.' in key:
-                try:
-                    for namespace in self._translations_cache.values():
-                        if isinstance(namespace, dict):
-                            try:
-                                return self._get_from_dict(namespace, key, **kwargs)
-                            except KeyError:
-                                continue
-                except (KeyError, TypeError):
-                    pass
-        
-        LOGGER.error(f"[Translator] Key '{key}' not found even after reload and legacy check.")
+        LOGGER.warning(f"[Translator] Key '{key}' not found")
         return key
 
+    def _try_namespaced_key(self, key, **kwargs):
+        """Try to get value using namespace.path format."""
+        parts = key.split('.')
+        if len(parts) < 2:
+            return None
+        
+        namespace = parts[0]
+        if namespace not in self._translations_cache:
+            return None
+        
+        return self._navigate_and_format(
+            self._translations_cache[namespace], 
+            parts[1:], 
+            **kwargs
+        )
+
+    def _try_legacy_key(self, key, **kwargs):
+        """Try to find key in all namespaces (legacy support)."""
+        parts = key.split('.')
+        
+        for namespace_data in self._translations_cache.values():
+            if isinstance(namespace_data, dict):
+                result = self._navigate_and_format(namespace_data, parts, **kwargs)
+                if result is not None:
+                    return result
+        
+        return None
+
+    def _navigate_and_format(self, data, keys, **kwargs):
+        """Navigate through nested dict and format the result."""
+        try:
+            value = data
+            for k in keys:
+                if isinstance(value, dict) and k in value:
+                    value = value[k]
+                else:
+                    return None
+            
+            if not isinstance(value, str):
+                return None
+            
+            if kwargs:
+                try:
+                    return value.format(**kwargs)
+                except KeyError as e:
+                    LOGGER.warning(f"[Translator] Missing format key {e}")
+                    return value
+            
+            return value
+            
+        except (KeyError, TypeError):
+            return None
+
     def _get_from_dict(self, dictionary, key, **kwargs):
-        """Helper function to navigate the dictionary."""
+        """Helper function for backward compatibility."""
         keys = key.split('.')
         value = dictionary
         for k in keys:
@@ -107,11 +151,13 @@ class Translator:
             return value.format(**kwargs)
         return value
 
-# --- SINGLETON INSTANCE AND ALIAS ---
+
+# --- SINGLETON INSTANCE AND ALIASES ---
 
 translator = Translator()
 get = translator.get
 _ = translator.get
+
 
 def init_translator():
     """Initializes the translator at startup."""

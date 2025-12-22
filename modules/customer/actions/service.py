@@ -302,20 +302,51 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
                     expire_str = _("customer.customer_service.expired_status")
         
         sub_url = user_info.get('subscription_url', _("customer.customer_service.not_found"))
-        
-        # If sub_url is just a path, prepend the panel's base URL
+
+        # Apply panel sub_domain for MARZBAN / PASARGUARD subscription links
+        if sub_url:
+            link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+            if link and link.panel:
+                panel = link.panel
+                sub_base = getattr(panel, "sub_domain", None)
+
+                if sub_base:
+                    sub_base = sub_base.strip()
+
+                    if not sub_base.startswith("http://") and not sub_base.startswith("https://"):
+                        sub_base = f"https://{sub_base}"
+
+                    # relative -> join
+                    if sub_url.startswith("/"):
+                        sub_url = sub_base.rstrip("/") + sub_url
+                    else:
+                        # absolute -> replace scheme+netloc
+                        from urllib.parse import urlparse, urlunparse
+                        u = urlparse(sub_url)
+                        b = urlparse(sub_base)
+                        sub_url = urlunparse((b.scheme or u.scheme, b.netloc, u.path, u.params, u.query, u.fragment))
+
+
+
+
+        # If sub_url is just a path, prepend the correct base URL (sub_domain > api_url)
         if sub_url and sub_url.startswith('/'):
             link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
             if link and link.panel:
-                base_url = link.panel.api_url.rstrip('/')
+                panel = link.panel
+
+                sub_base = getattr(panel, "sub_domain", None)
+                if sub_base:
+                    sub_base = sub_base.strip()
+                    if not sub_base.startswith("http://") and not sub_base.startswith("https://"):
+                        sub_base = f"https://{sub_base}"
+                    base_url = sub_base.rstrip('/')
+                else:
+                    base_url = panel.api_url.rstrip('/')
+
                 sub_url = f"{base_url}{sub_url}"
-        
-        message = _("customer.customer_service.active_details_message",
-                    username=marzban_username,
-                    usage=usage_str,
-                    duration=duration_str,
-                    expiry=expire_str,
-                    sub_url=sub_url)
+
+
     
     if not is_active:
         message = _("customer.customer_service.inactive_details_message", username=marzban_username)
@@ -324,6 +355,14 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
             [InlineKeyboardButton(_("keyboards.buttons.back_to_main_menu"), callback_data="customer_back_to_main_menu")]
         ])
     else:
+        # ✅ FIX: Build message for active service
+        message = _("customer.customer_service.active_details_message",
+                    username=marzban_username,
+                    usage=usage_str,
+                    duration=duration_str,
+                    expiry=expire_str,
+                    sub_url=sub_url)
+        
         auto_renew_is_on = await crud_marzban_link.is_auto_renew_enabled(user_id, marzban_username)
         
         if auto_renew_is_on:

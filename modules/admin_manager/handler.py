@@ -29,13 +29,14 @@ def register(application: Application) -> None:
         ],
         states={
             actions.GET_ADMIN_ID: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, actions.process_add_admin_input)
+                MessageHandler(filters.FORWARDED, actions.process_add_admin_input),
+                MessageHandler(filters.TEXT & ~filters.COMMAND & filters.Regex(r"^\d+$"), actions.process_add_admin_input),
             ]
         },
         fallbacks=[
             CommandHandler("cancel", actions.cancel_add_admin),
             MessageHandler(
-                filters.Regex(r"^(/cancel|انصراف|لغو|❌)$"),
+                filters.Regex(r"^🔙 بازگشت به منو اصلی$"),
                 actions.cancel_add_admin
             ),
             MessageHandler(
@@ -44,9 +45,9 @@ def register(application: Application) -> None:
             ),
         ],
         conversation_timeout=120,
-        allow_reentry=False,
+        allow_reentry=True,
         persistent=False,
-        name="add_admin_conv_v2"
+        name="add_admin_conv_v3"
     )
 
     application.add_handler(add_admin_conv)

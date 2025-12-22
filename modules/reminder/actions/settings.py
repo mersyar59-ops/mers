@@ -8,7 +8,7 @@ from telegram.ext import (
 )
 from telegram.constants import ParseMode
 from shared.callbacks import cancel_to_helper_tools
-from . import jobs
+
 from database.crud import bot_setting as crud_bot_setting
 
 LOGGER = logging.getLogger(__name__)
@@ -60,7 +60,10 @@ async def process_new_time(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     try:
         new_time_obj = datetime.datetime.strptime(new_time_str, '%H:%M').time()
         await crud_bot_setting.save_bot_settings({'reminder_time': new_time_str})
-        await jobs.schedule_daily_job(context.application, new_time_obj)
+        from modules.jobs import get_scheduler
+        scheduler = get_scheduler()
+        if scheduler:
+            await scheduler.reschedule_daily_jobs(new_time_obj)
         await update.message.reply_text(_("reminder_settings.time_updated_success"))
     except ValueError:
         await update.message.reply_text(_("reminder_settings.invalid_time_format"))

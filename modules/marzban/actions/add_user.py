@@ -210,7 +210,14 @@ async def add_user_to_panel_from_template(
                     if sub_url and sub_url.startswith('/'):
                         panel_obj = await crud_panel.get_panel_by_id(panel_id)
                         if panel_obj:
-                            result['subscription_url'] = f"{panel_obj.api_url.rstrip('/')}{sub_url}"
+                            # ✅ FIX: Use sub_domain if available
+                            if hasattr(panel_obj, 'sub_domain') and panel_obj.sub_domain:
+                                base = panel_obj.sub_domain.rstrip('/')
+                                if not base.startswith('http'):
+                                    base = f"https://{base}"
+                            else:
+                                base = panel_obj.api_url.rstrip('/')
+                            result['subscription_url'] = f"{base}{sub_url}"
                 return result
 
             if isinstance(result, str) and "already exists" in result.lower():

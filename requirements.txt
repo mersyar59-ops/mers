@@ -25,3 +25,7 @@ aiofiles
 
 pytz==2024.1
 PyMySQL
+
+APScheduler>=3.10.0
+
+aiohttp

@@ -104,7 +104,7 @@ async def start_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     try:
         customer_id = int(query.data.split("_")[-1])
     except (ValueError, IndexError):
-        await query.message.reply_text("❌ خطا در پردازش درخواست.")
+        await query.message.reply_text(_("customer_chat.error_processing"))
         return ConversationHandler.END
     
     # Store customer ID and original message ID for reference
@@ -131,7 +131,7 @@ async def send_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return ConversationHandler.END
     
     if not customer_id:
-        await update.message.reply_text("❌ خطا: کاربر مقصد یافت نشد.")
+        await update.message.reply_text(_("customer_chat.error_user_not_found"))
         return ConversationHandler.END
     
     # Check if it's a photo or text
@@ -151,7 +151,7 @@ async def send_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await context.bot.send_photo(
                 chat_id=customer_id,
                 photo=photo.file_id,
-                caption=f"📬 **پاسخ پشتیبانی:**\n\n{caption}" if caption else "📬 **پاسخ پشتیبانی:**",
+                caption=f"{_('customer_chat.support_reply_prefix')}\n\n{caption}" if caption else _("customer_chat.support_reply_prefix"),
                 reply_markup=keyboard,
                 parse_mode=ParseMode.MARKDOWN
             )
@@ -161,7 +161,7 @@ async def send_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             )
         except Exception as e:
             LOGGER.error(f"Failed to send photo reply to customer {customer_id}: {e}")
-            await update.message.reply_text(f"❌ خطا در ارسال عکس: {e}")
+            await update.message.reply_text(_("customer_chat.error_sending_photo", error=str(e)))
         
         # Cleanup
         context.user_data.pop('replying_to_customer', None)
@@ -199,7 +199,7 @@ async def send_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
     except Exception as e:
         LOGGER.error(f"Failed to send reply to customer {customer_id}: {e}")
-        await update.message.reply_text(f"❌ خطا در ارسال پیام به کاربر: {e}")
+        await update.message.reply_text(_("customer_chat.error_sending_message", error=str(e)))
     
     # Cleanup
     context.user_data.pop('replying_to_customer', None)
@@ -229,7 +229,7 @@ async def start_customer_reply(update: Update, context: ContextTypes.DEFAULT_TYP
     try:
         admin_id = int(query.data.split("_")[-1])
     except (ValueError, IndexError):
-        await query.message.reply_text("❌ خطا در پردازش درخواست.")
+        await query.message.reply_text(_("customer_chat.error_processing"))
         return ConversationHandler.END
     
     context.user_data['replying_to_admin'] = admin_id
@@ -266,7 +266,7 @@ async def send_customer_reply_to_admin(update: Update, context: ContextTypes.DEF
     await update.message.reply_text(_("customer_chat.message_sent"))
     
     # Prepare message for admin
-    username = f"@{user.username}" if user.username else "ندارد"
+    username = f"@{user.username}" if user.username else _("customer_chat.no_username")
     admin_message = _("customer_chat.admin_new_message",
         name=user.full_name,
         user_id=user.id,
@@ -331,7 +331,7 @@ async def close_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE)
     try:
         customer_id = int(query.data.split("_")[-1])
     except (ValueError, IndexError):
-        await query.message.reply_text("❌ خطا در پردازش درخواست.")
+        await query.message.reply_text(_("customer_chat.error_processing"))
         return
     
     # Remove reply button from admin's original message

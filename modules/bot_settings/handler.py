@@ -1,4 +1,4 @@
-# FILE: modules/bot_settings/handler.py (FINAL, FULLY CORRECTED VERSION)
+# FILE: modules/bot_settings/handler.py
 
 from telegram.ext import (
     Application, ConversationHandler, MessageHandler,
@@ -8,7 +8,7 @@ import logging
 from shared.auth import admin_only_conv, admin_only
 from shared.keyboards import get_settings_and_tools_keyboard, get_helper_tools_keyboard
 from .actions import (
-    start_bot_settings, toggle_maintenance_mode, toggle_log_channel,show_settings_and_tools_menu,
+    start_bot_settings, toggle_maintenance_mode, toggle_log_channel, show_settings_and_tools_menu,
     toggle_auto_confirm,
     prompt_for_channel_id, process_channel_id, MENU_STATE, SET_CHANNEL_ID,
     toggle_forced_join_status, prompt_for_forced_join_channel, process_forced_join_channel,
@@ -20,21 +20,25 @@ from .actions import (
     process_and_save_value, back_to_management_menu,
     show_bot_texts_menu, prompt_for_start_text, process_start_text, back_to_bot_texts_menu, GET_START_TEXT,
     prompt_for_gift_text, process_gift_text, GET_GIFT_TEXT,
-    
     ADMIN_TEST_ACCOUNT_MENU, GET_HOURS, GET_GB, GET_LIMIT
 )
 from shared.translator import _
 
 
-
 def register(application: Application) -> None:
     logging.critical("!!!!!! [TRACE] BOT_SETTINGS HANDLER is being registered. !!!!!!")
-    # (✨ FIX) Define a consistent group for admin main menu handlers to ensure correct priority.
     ADMIN_MAIN_MENU_GROUP = 0
 
-    # This conversation handler is for the main bot settings (maintenance, wallet, etc.)
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Bot Settings (maintenance, wallet, etc.)
+    # ═══════════════════════════════════════════════════════════════
     bot_settings_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("settings_and_tools.bot_settings")}$'), admin_only_conv(start_bot_settings))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.settings_and_tools.bot_settings")}$'),
+                admin_only_conv(start_bot_settings)
+            )
+        ],
         states={
             MENU_STATE: [
                 CallbackQueryHandler(toggle_maintenance_mode, pattern=r'^toggle_maintenance_'),
@@ -51,29 +55,49 @@ def register(application: Application) -> None:
         conversation_timeout=300
     )
 
-    # This conversation is just for setting the log channel ID
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Log Channel ID
+    # ═══════════════════════════════════════════════════════════════
     channel_id_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("settings_and_tools.set_log_channel")}$'), admin_only_conv(prompt_for_channel_id))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.helper_tools.set_log_channel")}$'),
+                admin_only_conv(prompt_for_channel_id)
+            )
+        ],
         states={
             SET_CHANNEL_ID: [
                 MessageHandler(
-                    filters.TEXT & ~filters.COMMAND & ~filters.Regex(f'^{_("helper_tools.back_to_settings")}$'),
+                    filters.TEXT & ~filters.COMMAND & ~filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
                     process_channel_id
                 )
             ]
         },
         fallbacks=[
-            MessageHandler(filters.Regex(f'^{_("helper_tools.back_to_settings")}$'), back_to_settings_menu)
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
+                back_to_settings_menu
+            )
         ],
         conversation_timeout=300
     )
 
-    # This is the conversation handler for setting the forced join channel
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Forced Join Channel
+    # ═══════════════════════════════════════════════════════════════
     forced_join_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("helper_tools.set_forced_join_channel")}$'), admin_only_conv(prompt_for_forced_join_channel))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.helper_tools.set_forced_join_channel")}$'),
+                admin_only_conv(prompt_for_forced_join_channel)
+            )
+        ],
         states={
             GET_FORCED_JOIN_CHANNEL: [
-                MessageHandler(filters.Regex(f'^{_("helper_tools.back_to_helper_tools")}$'), back_to_management_menu),
+                MessageHandler(
+                    filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
+                    back_to_management_menu
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, process_forced_join_channel)
             ]
         },
@@ -82,12 +106,23 @@ def register(application: Application) -> None:
         ],
         conversation_timeout=300
     )
-    # Conversation for setting start text
+
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Start Text
+    # ═══════════════════════════════════════════════════════════════
     start_text_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.bot_texts.set_start_text")}$'), admin_only_conv(prompt_for_start_text))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.bot_texts.set_start_text")}$'),
+                admin_only_conv(prompt_for_start_text)
+            )
+        ],
         states={
             GET_START_TEXT: [
-                MessageHandler(filters.Regex(f'^{_("keyboards.helper_tools.back_to_bot_texts")}$'), back_to_bot_texts_menu),
+                MessageHandler(
+                    filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
+                    back_to_bot_texts_menu
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, process_start_text)
             ]
         },
@@ -97,12 +132,22 @@ def register(application: Application) -> None:
         conversation_timeout=300
     )
 
-    # Conversation for setting gift text
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Gift Text
+    # ═══════════════════════════════════════════════════════════════
     gift_text_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.bot_texts.set_gift_text")}$'), admin_only_conv(prompt_for_gift_text))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.bot_texts.set_gift_text")}$'),
+                admin_only_conv(prompt_for_gift_text)
+            )
+        ],
         states={
             GET_GIFT_TEXT: [
-                MessageHandler(filters.Regex(f'^{_("keyboards.helper_tools.back_to_bot_texts")}$'), back_to_bot_texts_menu),
+                MessageHandler(
+                    filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
+                    back_to_bot_texts_menu
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, process_gift_text)
             ]
         },
@@ -112,9 +157,16 @@ def register(application: Application) -> None:
         conversation_timeout=300
     )
 
-    # This is the main conversation handler for the Test Account inline menu
+    # ═══════════════════════════════════════════════════════════════
+    # Conversation: Test Account Settings
+    # ═══════════════════════════════════════════════════════════════
     test_account_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{_("helper_tools.test_account_settings")}$'), admin_only_conv(start_test_account_settings))],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.helper_tools.test_account_settings")}$'),
+                admin_only_conv(start_test_account_settings)
+            )
+        ],
         states={
             ADMIN_TEST_ACCOUNT_MENU: [
                 CallbackQueryHandler(toggle_test_account_activation, pattern=r'^admin_test_acc_(enable|disable)$'),
@@ -129,22 +181,69 @@ def register(application: Application) -> None:
         },
         fallbacks=[
             CallbackQueryHandler(back_to_management_menu, pattern=r'^admin_test_acc_back$'),
-            MessageHandler(filters.Regex(f'^{_("helper_tools.back_to_management_menu")}$'), back_to_management_menu),
+            MessageHandler(
+                filters.Regex(f'^{_("keyboards.helper_tools.back_to_helper_tools")}$'),
+                back_to_management_menu
+            ),
             CommandHandler('cancel', back_to_management_menu)
         ],
-        conversation_timeout=300 # (✨ FIX) Added timeout for consistency
+        conversation_timeout=300
+    )
+
+    # ═══════════════════════════════════════════════════════════════
+    # Register All Handlers
+    # ═══════════════════════════════════════════════════════════════
+    
+    # Main menu → Settings & Tools
+    application.add_handler(
+        MessageHandler(
+            filters.Regex(f'^{_("keyboards.admin_main_menu.settings_and_tools")}$'),
+            admin_only(show_settings_and_tools_menu)
+        ),
+        group=ADMIN_MAIN_MENU_GROUP
     )
     
-    # Register all handlers
-    # Using the same group ensures they are processed in the order they are added.
-    # This prevents general handlers from capturing input before specific ones.
-    application.add_handler(MessageHandler(filters.Regex(f'^{_("admin_main_menu.settings_and_tools")}$'), admin_only(show_settings_and_tools_menu)), group=ADMIN_MAIN_MENU_GROUP)
+    # Bot settings conversation
     application.add_handler(bot_settings_conv, group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Channel ID conversation
     application.add_handler(channel_id_conv, group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Test account conversation
     application.add_handler(test_account_conv, group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Forced join conversation
     application.add_handler(forced_join_conv, group=ADMIN_MAIN_MENU_GROUP)
-    application.add_handler(MessageHandler(filters.Regex(f'^{_("settings_and_tools.helper_tools")}$'), admin_only(show_helper_tools_menu)), group=ADMIN_MAIN_MENU_GROUP)
-    application.add_handler(MessageHandler(filters.Regex(f'^{_("keyboards.helper_tools.bot_texts_settings")}$'), admin_only(show_bot_texts_menu)), group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Settings → Helper Tools
+    application.add_handler(
+        MessageHandler(
+            filters.Regex(f'^{_("keyboards.settings_and_tools.helper_tools")}$'),
+            admin_only(show_helper_tools_menu)
+        ),
+        group=ADMIN_MAIN_MENU_GROUP
+    )
+    
+    # Helper Tools → Bot Texts Menu
+    application.add_handler(
+        MessageHandler(
+            filters.Regex(f'^{_("keyboards.helper_tools.bot_texts_settings")}$'),
+            admin_only(show_bot_texts_menu)
+        ),
+        group=ADMIN_MAIN_MENU_GROUP
+    )
+    
+    # Start text conversation
     application.add_handler(start_text_conv, group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Gift text conversation
     application.add_handler(gift_text_conv, group=ADMIN_MAIN_MENU_GROUP)
-    application.add_handler(MessageHandler(filters.Regex(f'^{_("helper_tools.back_to_settings")}$'), admin_only(back_to_settings_menu)), group=ADMIN_MAIN_MENU_GROUP)
+    
+    # Back to settings
+    application.add_handler(
+        MessageHandler(
+            filters.Regex(f'^{_("keyboards.helper_tools.back_to_settings")}$'),
+            admin_only(back_to_settings_menu)
+        ),
+        group=ADMIN_MAIN_MENU_GROUP
+    )

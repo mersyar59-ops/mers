@@ -42,6 +42,8 @@ class PanelCredential(Base):
     is_test_panel: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     sub_port: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=None)
     sub_path: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default=None)
+    sub_domain: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+
 
     is_visible: Mapped[bool] = mapped_column(
         Boolean, 

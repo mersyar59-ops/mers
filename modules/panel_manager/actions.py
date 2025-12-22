@@ -21,6 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 # States for conversations remain the same
 MANAGE_PANEL_MENU = 100
+SET_SUB_DOMAIN = 201
 SELECT_PANEL_TYPE, GET_PANEL_NAME, GET_API_URL, GET_USERNAME, GET_PASSWORD = range(5)
 
 async def show_panel_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -194,22 +195,49 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
 
     keyboard = [
         [
-            InlineKeyboardButton(translator.get("keyboards.single_panel_management.connection_status"), callback_data=f"panel_status_{panel_id}"),        
-            InlineKeyboardButton(translator.get("keyboards.single_panel_management.delete_panel"), callback_data=f"confirm_delete_panel_{panel_id}")      
+            InlineKeyboardButton(
+                translator.get("keyboards.single_panel_management.connection_status"),
+                callback_data=f"panel_status_{panel_id}"
+            ),
+            InlineKeyboardButton(
+                translator.get("keyboards.single_panel_management.delete_panel"),
+                callback_data=f"confirm_delete_panel_{panel_id}"
+            )
         ],
         [
-            InlineKeyboardButton(translator.get("keyboards.helper_tools.set_template_user"), callback_data=f"set_template_{panel_id}")
+            InlineKeyboardButton(
+                translator.get("keyboards.helper_tools.set_template_user"),
+                callback_data=f"set_template_{panel_id}"
+            )
         ],
         [
-            InlineKeyboardButton(test_status_text, callback_data=f"toggle_test_panel_{panel_id}")
+            InlineKeyboardButton(
+                test_status_text,
+                callback_data=f"toggle_test_panel_{panel_id}"
+            )
         ],
         [
-            InlineKeyboardButton("⚙️ تنظیم پورت ساب", callback_data=f"set_sub_port_{panel_id}")
-        ],
-                [
-            InlineKeyboardButton(visibility_text, callback_data=f"toggle_visibility_{panel_id}")
+            InlineKeyboardButton(
+                visibility_text,
+                callback_data=f"toggle_visibility_{panel_id}"
+            )
         ]
     ]
+
+    # SANAEI / ALIREZA → sub port
+    if panel.panel_type in (PanelType.ALIREZA, PanelType.SANAEI):
+        keyboard.insert(
+            3,
+            [InlineKeyboardButton("⚙️ تنظیم پورت ساب", callback_data=f"set_sub_port_{panel_id}")]
+        )
+
+    # MARZBAN / PASARGUARD → subscription settings
+    elif panel.panel_type in (PanelType.MARZBAN, PanelType.PASARGUARD):
+        keyboard.insert(
+            3,
+            [InlineKeyboardButton("⚙️ تنظیم ساب", callback_data=f"set_subscription_{panel_id}")]
+        )
+
 
     
     message_text = translator.get("panel_manager.single.menu_title_inline", name=html.escape(panel_name))
@@ -475,3 +503,73 @@ async def toggle_panel_visibility(update: Update, context: ContextTypes.DEFAULT_
         
         mock_update = type('obj', (object,), {'message': MockMessage(panel.name)})()
         await select_panel_from_reply(mock_update, context)
+
+
+async def prompt_set_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    if not panel:
+        await query.edit_message_text(translator.get("panel_manager.delete.not_found"))
+        return ConversationHandler.END
+
+    context.user_data['setting_sub_domain_panel_id'] = panel_id
+    current = getattr(panel, 'sub_domain', None) or "تنظیم نشده"
+
+    await query.edit_message_text(
+        f"⚙️ تنظیم ساب برای پنل {panel.name}\n\n"
+        f"🔹 آدرس فعلی: `{current}`\n\n"
+        "لطفاً آدرس ساب را وارد کنید (مثلاً: `sub.example.com`):",
+        parse_mode=ParseMode.MARKDOWN
+    )
+    return SET_SUB_DOMAIN
+
+
+async def save_sub_domain(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    panel_id = context.user_data.get('setting_sub_domain_panel_id')
+    if not panel_id:
+        await update.message.reply_text("❌ خطا: پنل مشخص نشده.")
+        return ConversationHandler.END
+
+    sub_domain = update.message.text.strip()
+    
+    # ✅ FIX: Check if user clicked back button
+    back_buttons = [
+        translator.get("keyboards.panel_management.back_to_settings"),
+        translator.get("keyboards.general.back_to_main_menu"),
+        "بازگشت",
+        "🔙"
+    ]
+    if any(btn in sub_domain for btn in back_buttons):
+        context.user_data.clear()
+        await update.message.reply_text(
+            translator.get("general.operation_cancelled"),
+            reply_markup=await get_panel_management_keyboard()
+        )
+        return ConversationHandler.END
+    
+    if not sub_domain:
+        await update.message.reply_text("❌ آدرس معتبر وارد کنید.")
+        return SET_SUB_DOMAIN
+
+    from database.engine import get_session
+    from sqlalchemy import update as sql_update
+    from database.models.panel_credential import PanelCredential
+
+    async with get_session() as session:
+        await session.execute(
+            sql_update(PanelCredential)
+            .where(PanelCredential.id == panel_id)
+            .values(sub_domain=sub_domain)
+        )
+        await session.commit()
+
+    await update.message.reply_text(
+        f"✅ ساب با موفقیت ذخیره شد:\n`{sub_domain}`",
+        reply_markup=await get_panel_management_keyboard(),
+        parse_mode=ParseMode.MARKDOWN
+    )
+    context.user_data.clear()
+    return ConversationHandler.END

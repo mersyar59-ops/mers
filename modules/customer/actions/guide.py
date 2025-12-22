@@ -6,17 +6,18 @@ from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
 from database.crud import guide as crud_guide
+from shared.translator import _
 
 LOGGER = logging.getLogger(__name__)
 
 async def show_guides_to_customer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     guides = await crud_guide.get_all_guides()
 
-    message_text = "📚 لطفاً راهنمای مورد نظر خود را انتخاب کنید:"
+    message_text = _("customer.guide.select_guide")
     keyboard = []
 
     if not guides:
-        message_text = "در حال حاضر هیچ راهنمایی ثبت نشده است. لطفاً با پشتیبانی تماس بگیرید."
+        message_text = _("customer.guide.no_guides")
     else:
         it = iter(guides)
         for guide1 in it:
@@ -29,7 +30,7 @@ async def show_guides_to_customer(update: Update, context: ContextTypes.DEFAULT_
                 pass
             keyboard.append(row)
     
-    keyboard.append([InlineKeyboardButton("✖️ بستن", callback_data="close_guide_menu")])
+    keyboard.append([InlineKeyboardButton(_("customer.guide.btn_close"), callback_data="close_guide_menu")])
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     chat_id = update.effective_chat.id
@@ -60,7 +61,7 @@ async def send_guide_content_to_customer(update: Update, context: ContextTypes.D
     if not guide:
         # Instead of edit, delete and send new to avoid errors
         await query.message.delete()
-        await context.bot.send_message(chat_id=query.message.chat_id, text="❌ متاسفانه این راهنما یافت نشد.")
+        await context.bot.send_message(chat_id=query.message.chat_id, text=_("customer.guide.not_found"))
         return
 
     keyboard = []
@@ -69,7 +70,7 @@ async def send_guide_content_to_customer(update: Update, context: ContextTypes.D
         for btn_data in custom_buttons:
             keyboard.append([InlineKeyboardButton(btn_data['text'], url=btn_data['url'])])
 
-    keyboard.append([InlineKeyboardButton("🔙 بازگشت به لیست راهنماها", callback_data="customer_back_to_guides")])
+    keyboard.append([InlineKeyboardButton(_("customer.guide.btn_back"), callback_data="customer_back_to_guides")])
     reply_markup = InlineKeyboardMarkup(keyboard)
 
     content = guide.content or ""
