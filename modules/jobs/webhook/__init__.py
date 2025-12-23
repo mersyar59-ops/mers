@@ -1,3 +1,3 @@
-from .router import setup_webhook_routes
+from .server import start_webhook_server, stop_webhook_server
 
-__all__ = ['setup_webhook_routes']
+__all__ = ['start_webhook_server', 'stop_webhook_server']

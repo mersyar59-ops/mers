@@ -1,4 +1,4 @@
-# FILE: bot.py (UPDATED WITH APScheduler)
+# FILE: bot.py (UPDATED WITH APScheduler + Webhook Server)
 
 import logging
 import logging.handlers
@@ -13,7 +13,6 @@ from telegram.ext import (
     CallbackQueryHandler, filters, TypeHandler, PicklePersistence
 )
 from telegram.ext import CommandHandler
-from aiohttp import web
 from config import config
 from shared.translator import init_translator
 from core.panel_api.marzban import close_marzban_client
@@ -48,7 +47,7 @@ def setup_logging():
     root_logger.addHandler(console_handler)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("telegram.ext").setLevel(logging.DEBUG)
-    logging.getLogger("apscheduler").setLevel(logging.INFO)  # ✅ اضافه شد
+    logging.getLogger("apscheduler").setLevel(logging.INFO)
     LOGGER.info("Logging configured successfully.")
 
 
@@ -72,7 +71,7 @@ async def update_user_activity(update: object, context: ContextTypes.DEFAULT_TYP
 async def post_shutdown(application: Application):
     LOGGER.info("Shutdown signal received. Closing resources...")
     
-    # ✅ اضافه شد: توقف APScheduler
+    # توقف APScheduler
     try:
         from modules.jobs import get_scheduler
         scheduler = get_scheduler()
@@ -81,6 +80,14 @@ async def post_shutdown(application: Application):
             LOGGER.info("APScheduler stopped gracefully.")
     except Exception as e:
         LOGGER.warning(f"Error stopping scheduler: {e}")
+    
+    # توقف سرور Webhook
+    try:
+        from modules.jobs.webhook import stop_webhook_server
+        await stop_webhook_server()
+        LOGGER.info("Webhook server stopped gracefully.")
+    except Exception as e:
+        LOGGER.warning(f"Error stopping webhook server: {e}")
     
     await close_marzban_client()
     LOGGER.info("HTTPX client closed gracefully.")
@@ -111,13 +118,21 @@ async def post_init(application: Application):
     else:
         LOGGER.warning("No AUTHORIZED_USER_IDS found. Daily jobs will not have a target admin.")
 
-    # ✅ اضافه شد: راه‌اندازی APScheduler
+    # راه‌اندازی APScheduler
     try:
         from modules.jobs import init_scheduler
         await init_scheduler(application)
         LOGGER.info("✅ APScheduler initialized successfully.")
     except Exception as e:
         LOGGER.error(f"❌ Failed to initialize APScheduler: {e}", exc_info=True)
+
+    # راه‌اندازی سرور Webhook برای پنل‌ها (Marzban, Pasargad)
+    try:
+        from modules.jobs.webhook import start_webhook_server
+        webhook_port = int(os.getenv("WEBHOOK_SERVER_PORT", 8083))
+        await start_webhook_server(application, webhook_port)
+    except Exception as e:
+        LOGGER.warning(f"Could not start webhook server: {e}")
 
     LOGGER.info("Registering all application handlers...")
 
@@ -164,15 +179,6 @@ async def post_init(application: Application):
     from shared.callbacks import main_menu_fallback
     application.add_handler(CommandHandler("cancel", main_menu_fallback), group=1)
 
-        # راه‌اندازی webhook routes برای پنل‌ها
-    try:
-        from modules.jobs.webhook import setup_webhook_routes
-        if hasattr(application, 'web_app') and application.web_app:
-            setup_webhook_routes(application.web_app, application)
-            LOGGER.info("✅ Panel webhook routes initialized")
-    except Exception as e:
-        LOGGER.warning(f"Could not setup panel webhook routes: {e}")
-
     LOGGER.info("All handlers registered successfully.")
 
 
@@ -199,7 +205,7 @@ def main() -> None:
         .build()
     )
 
-    # ✅ تغییر: فقط heartbeat با PTB JobQueue
+    # فقط heartbeat با PTB JobQueue
     # بقیه جاب‌ها با APScheduler مدیریت می‌شوند
     if application.job_queue:
         application.job_queue.run_repeating(heartbeat, interval=3600, first=10, name="heartbeat")

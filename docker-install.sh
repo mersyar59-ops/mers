@@ -343,6 +343,7 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8083:8083"
     env_file:
       - .env
     networks:
@@ -464,7 +465,7 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
     
-            # phpMyAdmin with password protection
+    # phpMyAdmin with password protection
     location /phpmyadmin/ {
         auth_basic "phpMyAdmin - Login Required";
         auth_basic_user_file /etc/nginx/.htpasswd_pma;
@@ -476,6 +477,16 @@ server {
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_redirect / /phpmyadmin/;
+    }
+    
+    # Panel Webhooks (Marzban, Pasargad)
+    location /webhook/ {
+        proxy_pass http://127.0.0.1:8083;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
     }
     
     # Bot Webhook
