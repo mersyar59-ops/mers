@@ -76,7 +76,11 @@ async def handle_pasargad(request: web.Request) -> web.Response:
         signature = request.headers.get('X-Webhook-Secret', '')
         data = await request.json()
         
-        LOGGER.info(f"📥 Pasargad webhook: {data.get('action', 'unknown')}")
+        # اگر داده لیست است، اولین آیتم را بگیر
+        if isinstance(data, list):
+            data = data[0] if len(data) > 0 else {}
+
+        LOGGER.info(f"📥 Marzban webhook: {data.get('action', 'unknown')}")
         
         await process_pasargad_webhook(data, _application, panel_id, signature)
         

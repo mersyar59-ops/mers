@@ -31,7 +31,7 @@ class QuickCheckTask(BaseJob):
         self.cache = get_alert_cache()
     
     # پنل‌هایی که Webhook دارند و نیازی به Polling ندارند
-    WEBHOOK_ENABLED_PANELS = ['marzban', 'pasarguard']
+    WEBHOOK_ENABLED_PANELS = []
     
     async def run(self) -> Dict[str, Any]:
         stats = {'panels_checked': 0, 'users_checked': 0, 'alerts_sent': 0, 'errors': 0, 'skipped_webhook': 0}

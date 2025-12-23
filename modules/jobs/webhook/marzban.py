@@ -36,6 +36,12 @@ async def process_marzban_webhook(
 ):
     """پردازش webhook از مرزبان"""
     from shared.translator import _
+    # اگر داده لیست است، اولین آیتم را بگیر
+    if isinstance(data, list):
+        if len(data) == 0:
+            LOGGER.warning("Empty webhook data received")
+            return
+        data = data[0]
     
     # استخراج اطلاعات
     action = data.get('action')
@@ -54,7 +60,7 @@ async def process_marzban_webhook(
         return
     
     # پیدا کردن کاربر تلگرام متصل
-    link = await crud_marzban_link.get_link_by_username(username)
+    link = await crud_marzban_link.get_link_with_panel_by_username(username)
     if not link:
         LOGGER.debug(f"No telegram link found for: {username}")
         return

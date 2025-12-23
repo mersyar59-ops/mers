@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 class QuickCheckConfig:
     """تنظیمات چک سریع"""
     enabled: bool = True
-    interval_minutes: int = 5
+    interval_minutes: int = 120
     data_warning_gb: float = 1.0
     time_warning_hours: int = 24
     cache_ttl_minutes: int = 60
