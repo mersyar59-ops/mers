@@ -1,4 +1,4 @@
-# FILE: bot.py (UPDATED WITH APScheduler + Webhook Server)
+# FILE: bot.py (UPDATED WITH APScheduler)
 
 import logging
 import logging.handlers
@@ -81,13 +81,7 @@ async def post_shutdown(application: Application):
     except Exception as e:
         LOGGER.warning(f"Error stopping scheduler: {e}")
     
-    # توقف سرور Webhook
-    try:
-        from modules.jobs.webhook import stop_webhook_server
-        await stop_webhook_server()
-        LOGGER.info("Webhook server stopped gracefully.")
-    except Exception as e:
-        LOGGER.warning(f"Error stopping webhook server: {e}")
+
     
     await close_marzban_client()
     LOGGER.info("HTTPX client closed gracefully.")
@@ -126,13 +120,6 @@ async def post_init(application: Application):
     except Exception as e:
         LOGGER.error(f"❌ Failed to initialize APScheduler: {e}", exc_info=True)
 
-    # راه‌اندازی سرور Webhook برای پنل‌ها (Marzban, Pasargad)
-    try:
-        from modules.jobs.webhook import start_webhook_server
-        webhook_port = int(os.getenv("WEBHOOK_SERVER_PORT", 8083))
-        await start_webhook_server(application, webhook_port)
-    except Exception as e:
-        LOGGER.warning(f"Could not start webhook server: {e}")
 
     LOGGER.info("Registering all application handlers...")
 

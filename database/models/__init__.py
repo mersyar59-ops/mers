@@ -16,6 +16,7 @@ from .volumetric_tier import VolumetricTier
 from .admin_daily_note import AdminDailyNote
 from .bot_setting import BotSetting
 from .admin import Admin
+from .user_alert import UserAlert, AlertType
 
 __all__ = [
     "Base", "User", "PanelCredential", "MarzbanTelegramLink",

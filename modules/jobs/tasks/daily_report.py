@@ -6,7 +6,8 @@ import jdatetime
 from typing import Dict, Any, List
 from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.constants import ParseMode
-
+from database.crud import user_alert as crud_alert
+from database.models.user_alert import AlertType
 from ..base import BaseJob
 from ..config import DailyJobConfig
 from ..utils.retry import retry_async
@@ -158,7 +159,7 @@ class DailyReportTask(BaseJob):
             # ارسال یادآوری به کاربر
             link = username_to_link.get(username)
             if link and (is_expiring or is_low_data):
-                sent = await self._send_customer_reminder(link.telegram_user_id, username, user, is_expiring, is_low_data)
+                sent = await self._send_customer_reminder(link.telegram_user_id, username, user, is_expiring, is_low_data, panel.id)
                 if sent:
                     result['reminders_sent'] += 1
             
@@ -179,22 +180,45 @@ class DailyReportTask(BaseJob):
         username: str,
         user_data: dict,
         is_expiring: bool,
-        is_low_data: bool
+        is_low_data: bool,
+        panel_id: int
     ) -> bool:
-        """ارسال یادآوری به مشتری"""
+        """ارسال یادآوری به مشتری - با چک تکرار از دیتابیس"""
         from shared.translator import _
-        
+
         try:
+            # تعیین نوع هشدار
+            if is_expiring:
+                alert_type = AlertType.TIME_LOW
+            elif is_low_data:
+                alert_type = AlertType.VOLUME_LOW
+            else:
+                return False
+
+            # چک دیتابیس - آیا قبلاً ارسال شده؟
+            already_sent = await crud_alert.was_alert_sent(
+                telegram_id=telegram_user_id,
+                panel_username=username,
+                panel_id=panel_id,
+                alert_type=alert_type,
+                hours=24
+            )
+
+            if already_sent:
+                self.logger.debug(f"Skipping reminder for {username} - already sent")
+                return False
+
+            # ساخت پیام
             message = _("daily_report.customer_reminder_title", username=f"`{username}`")
-            
+
             if is_expiring:
                 days_left = user_data.get('days_left', 0)
                 message += _("daily_report.customer_reminder_days_left", days=days_left)
-            
+
             if is_low_data:
                 remaining_gb = user_data.get('remaining_gb', 0)
                 message += _("daily_report.customer_reminder_data_left", gb=f"{remaining_gb:.2f}")
-            
+
             if is_low_data and not is_expiring:
                 message += _("daily_report.customer_reminder_data_only_footer")
                 keyboard = InlineKeyboardMarkup([[
@@ -219,15 +243,25 @@ class DailyReportTask(BaseJob):
                         callback_data=f"customer_do_not_renew_{username}"
                     )
                 ]])
-            
+
             await self.bot.send_message(
                 chat_id=telegram_user_id,
                 text=message,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=keyboard
             )
+
+            # ثبت در دیتابیس
+            await crud_alert.record_alert(
+                telegram_id=telegram_user_id,
+                panel_username=username,
+                panel_id=panel_id,
+                alert_type=alert_type,
+                value=f"expiring={is_expiring}, low_data={is_low_data}"
+            )
+
             return True
-        
+
         except Exception as e:
             self.logger.warning(f"Failed to send reminder to {telegram_user_id}: {e}")
             return False

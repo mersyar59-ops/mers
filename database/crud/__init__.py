@@ -14,3 +14,4 @@ from . import unlimited_plan
 from . import user
 from . import user_note
 from . import volumetric_tier
+from . import user_alert
