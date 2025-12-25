@@ -29,6 +29,39 @@ async def is_admin(user_id: int) -> bool:
         
     return False
 
+async def check_user_blocked(user_id: int) -> bool:
+    """Check if user is blocked."""
+    from database.crud.user import is_user_blocked
+    try:
+        return await is_user_blocked(user_id)
+    except Exception as e:
+        LOGGER.error(f"Error checking block status for {user_id}: {e}")
+        return False
+
+
+def block_check(func):
+    """Decorator to check if user is blocked before executing function."""
+    @wraps(func)
+    async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs):
+        user = update.effective_user
+        if not user:
+            return
+        
+        # ادمین‌ها بلاک نمی‌شوند
+        if await is_admin(user.id):
+            return await func(update, context, *args, **kwargs)
+        
+        # چک بلاک
+        if await check_user_blocked(user.id):
+            if update.message:
+                await update.message.reply_text(_("general.user_blocked"))
+            elif update.callback_query:
+                await update.callback_query.answer(_("general.user_blocked"), show_alert=True)
+            return
+        
+        return await func(update, context, *args, **kwargs)
+    return wrapped
+
 def admin_only(func):
     @wraps(func)
     async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs):

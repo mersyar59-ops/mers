@@ -361,9 +361,9 @@ async def _list_users_base(update: Update, context: ContextTypes.DEFAULT_TYPE, l
                         prefix, _, is_online, _, _ = get_user_display_info(u)
                         if not is_online and prefix in [warning_status, inactive_status]:
                             warning_users.append(u)
-                    target_users = sorted(warning_users, key=lambda u: u.get('username', '').lower())
+                    target_users = sorted(warning_users, key=lambda u: u.get('created_at', '') or '', reverse=True)
                 else:
-                    target_users = sorted(all_users, key=lambda u: u.get('username', '').lower())
+                    target_users = sorted(all_users, key=lambda u: u.get('created_at', '') or '', reverse=True)
 
                 context.user_data[users_cache_key] = target_users
                 context.user_data[cache_time_key] = now

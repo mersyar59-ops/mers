@@ -70,21 +70,17 @@ async def _search_by_telegram_id(update: Update, context: ContextTypes.DEFAULT_T
         # Determine block button text
         block_button_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
         
-        menu_keyboard = ReplyKeyboardMarkup(
-            [
-                [KeyboardButton(_("user_info.menu.user_profile"))],
-                [KeyboardButton(_("user_info.menu.services")), KeyboardButton(_("user_info.menu.note_management"))],
-                [KeyboardButton(block_button_text)],
-                [KeyboardButton(_("user_info.menu.back_to_main"))]
-            ],
+        context.user_data['target_user_id'] = telegram_id
+        
+        # کیبورد بازگشت
+        back_keyboard = ReplyKeyboardMarkup(
+            [[KeyboardButton(_("user_info.menu.back_to_main"))]],
             resize_keyboard=True
         )
-
-        await update.message.reply_text(
-            _("user_info.prompts.user_header", name=user_name, username=user_username, user_id=telegram_id),
-            reply_markup=menu_keyboard
-        )
-        return MAIN_MENU
+        await update.message.reply_text("🔍", reply_markup=back_keyboard)
+        
+        from .display import show_user_full_profile
+        return await show_user_full_profile(update, context)
 
     else:
         links = await crud_marzban_link.get_links_by_telegram_id_with_panel(telegram_id)

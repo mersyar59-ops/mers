@@ -15,7 +15,7 @@ from database.crud import bot_setting as crud_bot_setting
 from database.crud import marzban_link as crud_marzban_link
 from database.crud import panel_credential as crud_panel
 from config import config
-from shared.auth import is_admin, admin_only, ensure_channel_membership
+from shared.auth import is_admin, admin_only, ensure_channel_membership, block_check
 from modules.bot_settings.data_manager import is_bot_active
 from shared.log_channel import log_new_user_joined
 from shared.translator import _
@@ -52,10 +52,33 @@ async def get_user_data(username: str):
             
     return None
 # --- END OF TEMPORARY FIX ---
+async def _build_customer_profile_card(user_id: int) -> str:
+    """ساخت خط خلاصه و زیبای وضعیت حساب کاربر"""
+    try:
+        user_data = await crud_user.get_user_with_relations(user_id)
+        if not user_data:
+            return ""
 
+        # دریافت تعداد سرویس‌ها
+        links = await crud_marzban_link.get_links_by_telegram_id(user_id)
+        service_count = len(links)
+
+        # فرمت پول
+        wallet_balance = int(user_data.wallet_balance) if user_data.wallet_balance else 0
+        wallet_str = f"{wallet_balance:,} تومان"
+
+        # طراحی یک خط زیبا با جداکننده
+        summary_line = f"💰 موجودی: {wallet_str}  |  📦 سرویس‌ها: {service_count} عدد"
+        separator = "—" * 30 # یک خط تزیینی برای زیبایی بیشتر
+
+        return f"{summary_line}\n{separator}\n\n"
+    except Exception as e:
+        LOGGER.error(f"Error building profile card: {e}")
+        return ""
 async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """
     Sends the appropriate main menu and ends any conversation.
+    Now includes a user profile card.
     """
     user = update.effective_user
     
@@ -89,6 +112,12 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         else:
             message_text = _("general.welcome", first_name=html.escape(user.first_name))
 
+    # --- ✨ ADDITION: Append Profile Card ✨ ---
+    profile_card = await _build_customer_profile_card(user.id)
+    if profile_card:
+        message_text = profile_card + message_text
+    # -----------------------------------------
+
     is_super_admin = user.id in config.AUTHORIZED_USER_IDS
     
     if is_super_admin and not context.user_data.get('is_admin_in_customer_view'):
@@ -100,9 +129,7 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             reply_markup = await get_customer_view_for_admin_keyboard()
         else:
             reply_markup = await get_customer_main_menu_keyboard(user.id)
-            
-        if not is_returning: 
-            message_text += "\n" + _("general.customer_dashboard_prompt")
+        # خط اضافه شدن متن "برای شروع..." حذف شد
 
     target_message = update.effective_message
     if update.callback_query:
@@ -118,6 +145,7 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 @ensure_channel_membership
+@block_check
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     
@@ -137,10 +165,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not await is_bot_active() and not await is_admin(user.id):
             await update.message.reply_markdown(_("general.bot_under_maintenance"))
             return
-                # Check if user is blocked
-        if await is_user_blocked(user.id) and not await is_admin(user.id):
-            await update.message.reply_markdown(_("general.user_blocked"))
-            return
+
         
         try:
             is_new_user = await crud_user.add_or_update_user(user)

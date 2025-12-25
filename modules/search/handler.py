@@ -5,6 +5,14 @@ from telegram.ext import (
     MessageHandler, filters, CallbackQueryHandler,
     CommandHandler,ContextTypes
 )
+from .display import (
+    MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT,
+    show_comprehensive_info, show_services, show_note_manager,
+    prompt_for_note, save_note, refresh_data, close_menu,
+    handle_block_toggle, handle_toggle_block, handle_coming_soon, handle_charge_wallet,
+    handle_wallet_increase, handle_wallet_decrease, process_wallet_amount,
+    show_tab_profile, show_tab_services, show_tab_financial, show_tab_note
+)
 from shared.callbacks import search_back_to_main
 from shared.translator import _
 from shared.auth import admin_only_conv, admin_only_callback
@@ -59,12 +67,25 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(admin_only_callback(refresh_data), pattern="^ui:refresh:"),
                 CallbackQueryHandler(admin_only_callback(close_menu), pattern="^ui:close$"),
                 CallbackQueryHandler(admin_only_callback(prompt_for_note), pattern="^ui:edit_note:"),
-                CallbackQueryHandler(admin_only_callback(prompt_for_note), pattern="^ui:delete_note:")
+                CallbackQueryHandler(admin_only_callback(prompt_for_note), pattern="^ui:delete_note:"),
+                CallbackQueryHandler(show_tab_profile, pattern="^tab_profile_"),
+                CallbackQueryHandler(show_tab_services, pattern="^tab_services_"),
+                CallbackQueryHandler(show_tab_financial, pattern="^tab_financial_"),
+                CallbackQueryHandler(show_tab_note, pattern="^tab_note_"),
+                CallbackQueryHandler(handle_toggle_block, pattern="^toggle_block_"),
+                CallbackQueryHandler(handle_charge_wallet, pattern="^charge_wallet_"),
+                CallbackQueryHandler(handle_wallet_increase, pattern="^wallet_increase_"),
+                CallbackQueryHandler(handle_wallet_decrease, pattern="^wallet_decrease_"),
+                CallbackQueryHandler(handle_coming_soon, pattern="^send_message_"),
             ],
 
             # --- State 3: Editing a user's note (from old user_info) ---
             EDIT_NOTE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, admin_only_conv(save_note))
+            ]
+                        ,
+            WALLET_AMOUNT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, admin_only_conv(process_wallet_amount))
             ]
         },
         
