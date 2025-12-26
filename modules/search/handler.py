@@ -6,11 +6,12 @@ from telegram.ext import (
     CommandHandler,ContextTypes
 )
 from .display import (
-    MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT,
+    MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT, SEND_MESSAGE,
     show_comprehensive_info, show_services, show_note_manager,
     prompt_for_note, save_note, refresh_data, close_menu,
     handle_block_toggle, handle_toggle_block, handle_coming_soon, handle_charge_wallet,
-    handle_wallet_increase, handle_wallet_decrease, process_wallet_amount,
+     handle_wallet_increase, handle_wallet_decrease, process_wallet_amount,
+    handle_send_message, process_send_message,
     show_tab_profile, show_tab_services, show_tab_financial, show_tab_note
 )
 from shared.callbacks import search_back_to_main
@@ -76,7 +77,7 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(handle_charge_wallet, pattern="^charge_wallet_"),
                 CallbackQueryHandler(handle_wallet_increase, pattern="^wallet_increase_"),
                 CallbackQueryHandler(handle_wallet_decrease, pattern="^wallet_decrease_"),
-                CallbackQueryHandler(handle_coming_soon, pattern="^send_message_"),
+                CallbackQueryHandler(handle_send_message, pattern="^send_message_"),
             ],
 
             # --- State 3: Editing a user's note (from old user_info) ---
@@ -85,7 +86,13 @@ def register(application: Application) -> None:
             ]
                         ,
             WALLET_AMOUNT: [
+                CallbackQueryHandler(handle_charge_wallet, pattern="^charge_wallet_"),
+                CallbackQueryHandler(admin_only_callback(refresh_data), pattern="^ui:refresh:"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, admin_only_conv(process_wallet_amount))
+            ],
+            SEND_MESSAGE: [
+                CallbackQueryHandler(admin_only_callback(refresh_data), pattern="^ui:refresh:"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, admin_only_conv(process_send_message))
             ]
         },
         

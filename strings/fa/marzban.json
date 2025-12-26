@@ -23,6 +23,9 @@
     "user_not_found": "❌ خطا: کاربر یافت نشد.",
     "getting_details_for": "در حال دریافت جزئیات برای `{username}`...",
     "user_details_title": "**جزئیات کاربر: `{username}`**\n\n",
+    "telegram_id_label": "▫️ **آیدی تلگرام:**",
+    "no_linked_user": "متصل نشده",
+
     "user_status_label": "▫️ **وضعیت:**",
     "user_usage_label": "▫️ **حجم:**",
     "user_expiry_label": "▫️ **انقضا:**",

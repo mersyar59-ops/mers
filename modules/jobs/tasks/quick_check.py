@@ -25,16 +25,15 @@ LOGGER = logging.getLogger(__name__)
 
 
 class Thresholds:
-    """آستانه‌های هشدار"""
-    VOLUME_LOW_GB = 2
-    VOLUME_CRITICAL_GB = 0.5
+    # VOLUME_LOW_GB از config خوانده می‌شود
+    VOLUME_CRITICAL_GB = 0.2
     TIME_LOW_HOURS = 48
     TIME_CRITICAL_HOURS = 12
     
     NO_REPEAT = {
-        AlertType.VOLUME_LOW: 24,
-        AlertType.VOLUME_CRITICAL: 12,
-        AlertType.VOLUME_FINISHED: 6,
+        AlertType.VOLUME_LOW: 9999,       # فقط یکبار
+        AlertType.VOLUME_CRITICAL: 9999,  # فقط یکبار
+        AlertType.VOLUME_FINISHED: 9999,  # فقط یکبار
         AlertType.TIME_LOW: 24,
         AlertType.TIME_CRITICAL: 12,
         AlertType.TIME_EXPIRED: 6,
@@ -157,8 +156,6 @@ class QuickCheckTask(BaseJob):
         return result
 
     def _get_volume_alert_type(self, user_data: dict) -> Optional[AlertType]:
-        """تعیین نوع هشدار حجم"""
-        
         data_limit = user_data.get('data_limit') or 0
         used_traffic = user_data.get('used_traffic') or 0
         
@@ -168,11 +165,14 @@ class QuickCheckTask(BaseJob):
         remaining_bytes = data_limit - used_traffic
         remaining_gb = remaining_bytes / GB_IN_BYTES
         
+        # آستانه حجم کم از تنظیمات
+        volume_low_threshold = self.config.data_warning_gb
+        
         if remaining_bytes <= 0:
             return AlertType.VOLUME_FINISHED
         elif remaining_gb < Thresholds.VOLUME_CRITICAL_GB:
             return AlertType.VOLUME_CRITICAL
-        elif remaining_gb < Thresholds.VOLUME_LOW_GB:
+        elif remaining_gb < volume_low_threshold:
             return AlertType.VOLUME_LOW
         
         return None

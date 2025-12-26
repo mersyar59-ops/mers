@@ -1,76 +1,116 @@
 {
-"menu": {
+  "menu": {
     "user_profile": "📊 اطلاعات جامع",
     "services": "📱 سرویس‌ها",
     "note_management": "📝 یادداشت مدیر",
-    "block_user": "🔒 مسدود کردن",
-    "unblock_user": "🔓 رفع مسدودیت",
+    "block_user": "🚫 بلاک",
+    "unblock_user": "🔓 آنبلاک",
     "back_to_main": "🔙 بازگشت"
-},
-"prompts": {
+  },
+  "prompts": {
     "enter_user_id": "🔍 لطفا User ID مشتری را وارد کنید:",
     "invalid_user_id": "❌ User ID باید عددی باشد.",
     "user_not_found": "❌ کاربری با User ID `{user_id}` یافت نشد.",
     "error_no_user_id": "❌ خطا: User ID یافت نشد.",
     "user_header": "👤 مشتری: {name} (`{user_id}`)\n\nگزینه مورد نظر را انتخاب کنید:",
     "note_prompt": "✏️ یادداشت جدید را وارد کنید:"
-},
-"block": {
-    "blocked": "✅ کاربر `{user_id}` مسدود شد.",
-    "unblocked": "✅ مسدودیت کاربر `{user_id}` برداشته شد.",
-    "error": "❌ خطا در تغییر وضعیت مسدودیت."
   },
-  
+  "block": {
+    "blocked": "🚫 کاربر مسدود شد",
+    "unblocked": "✅ کاربر آزاد شد",
+    "error": "❌ خطا در تغییر وضعیت"
+  },
   "profile": {
-    "title": "👤 اطلاعات کاربر ",
-    "section_header": "📌 مشخصات ",
-    "user_id": "User ID: {user_id}",
-    "name": "👤 نام: {name} ",
-    "username": " 📱یوزرنیم: {username} ",
+    "title": "👤 پروفایل کاربر",
+    "section_header": "📌 مشخصات",
+    "user_id": "🆔 آیدی: `{user_id}`",
+    "name": "👤 نام: {name}",
+    "username": "📱 یوزرنیم: {username}",
     "no_username": "ندارد",
-    "join_date": "📅 تاریخ عضویت: {date} ",
-    "last_activity": "⏰ آخرین فعالیت: {activity} ",
+    "join_date": "📅 عضویت: {date}",
+    "last_activity": "⏰ آخرین فعالیت: {activity}",
     "never_active": "هرگز",
+    "right_now": "همین الان",
     "minutes_ago": "{minutes} دقیقه پیش",
     "hours_ago": "{hours} ساعت پیش",
-    "days_ago": "{days} روز پیش"
+    "days_ago": "{days} روز پیش",
+    "status_blocked": "🚫 مسدود",
+    "status_active": "✅ فعال"
   },
-    "financial": {
-    "title": "💰اطلاعات مالی ",
-    "section_wallet": "💳 کیف پول ",
-    "balance": "موجودی فعلی: {balance} تومان",
-    "section_invoices": "🧾 فاکتورها ",
-    "pending_invoices": "فاکتورهای باز: {count} فاکتور"
+  "financial": {
+    "title": "💰 اطلاعات مالی",
+    "section_wallet": "💳 کیف پول",
+    "balance": "💳 موجودی: {balance} تومان",
+    "section_invoices": "🧾 فاکتورها",
+    "pending_invoices": "🧾 فاکتور باز: {count}",
+    "test_accounts": "🎁 اکانت تست: {count}",
+    "charge_wallet": "💰 شارژ کیف پول",
+    "increase": "➕ افزایش",
+    "decrease": "➖ کاهش",
+    "enter_increase": "➕ مبلغ افزایش موجودی را به تومان وارد کنید:",
+    "enter_decrease": "➖ مبلغ کاهش موجودی را به تومان وارد کنید:",
+    "invalid_amount": "❌ مبلغ نامعتبر است. لطفاً یک عدد مثبت وارد کنید:",
+    "increased": "✅ مبلغ {amount} تومان به کیف پول اضافه شد.\n💳 موجودی جدید: {new_balance} تومان",
+    "decreased": "✅ مبلغ {amount} تومان از کیف پول کسر شد.\n💳 موجودی جدید: {new_balance} تومان",
+    "notify_increase": "💰 کیف پول شما توسط {admin} شارژ شد!\n➕ مبلغ: {amount} تومان\n💳 موجودی جدید: {new_balance} تومان",
+    "notify_decrease": "💰 از کیف پول شما توسط {admin} کسر شد.\n➖ مبلغ: {amount} تومان\n💳 موجودی جدید: {new_balance} تومان",
+    "insufficient": "❌ موجودی کافی نیست!"
   },
-   "services": {
-    "title": "سرویس‌های خریداری شده 📱",
-    "no_services": "❌ این کاربر هیچ سرویسی ندارد.",
+  "services": {
+    "title": "📱 سرویس‌ها",
+    "no_services": "❌ هیچ سرویسی متصل نیست",
     "section_active": "سرویس‌های فعال ({count}) ✅",
     "section_expired": "سرویس‌های منقضی ({count}) ⛔",
     "active_service": "🟢 {username} | {data} | {time}",
     "expired_service": "🔴 {username}",
-    "unlimited_data": "نامحدود",
-    "unlimited_time": "نامحدود",
-    "days_left": "{days} روز مانده",
-    "expired": "منقضی شده"
+    "unlimited": "♾️ نامحدود",
+    "expired": "❌ منقضی",
+    "today": "⚠️ امروز",
+    "days_warning": "⚠️ {days} روز",
+    "days_left": "{days} روز"
   },
   "note": {
-    "title": "یادداشت مدیر 📝",
+    "title": "📝 یادداشت مدیر",
     "section_current": "├─ یادداشت فعلی:",
-    "no_note": "یادداشتی ثبت نشده است.",
+    "no_note": "یادداشتی ثبت نشده",
     "note_saved": "✅ یادداشت با موفقیت ثبت شد.",
     "note_deleted": "✅ یادداشت با موفقیت حذف شد.",
     "note_error": "❌ خطا در ثبت یادداشت.",
     "delete_error": "❌ خطا در حذف یادداشت."
   },
+  "message": {
+    "enter": "📨 پیام خود را برای ارسال به کاربر بنویسید:",
+    "sent": "✅ پیام با موفقیت ارسال شد!",
+    "failed": "❌ خطا در ارسال پیام! کاربر ربات را بلاک کرده یا حذف کرده.",
+    "prefix": "📨 پیام از طرف مدیریت:\n\n"
+  },
   "buttons": {
+    "profile": "👤 پروفایل",
+    "services": "📱 سرویس‌ها",
+    "financial": "💰 مالی",
+    "note": "📝 یادداشت",
+    "message": "📨 پیام",
     "refresh": "🔄 بروزرسانی",
-    "close": "❌ بستن",
+    "back": "🔙 بازگشت",
+    "back_to_main": "بازگشت به منو اصلی",
+    "cancel": "❌ انصراف",
     "edit_note": "✏️ ویرایش",
     "delete_note": "🗑 حذف"
   },
   "messages": {
     "refreshing": "🔄 در حال بروزرسانی...",
-    "back_to_main": "به منوی اصلی بازگشتید."
+    "back_to_main": "به منوی اصلی بازگشتید.",
+    "coming_soon": "🚧 این قابلیت به زودی اضافه می‌شود!",
+    "error_generic": "❌ خطا! لطفاً دوباره تلاش کنید.",
+    "full_info_title": "📋 اطلاعات جامع کاربر:",
+    "select_option": "یک گزینه انتخاب کنید:"
+  },
+  "card": {
+    "toman": "تومان",
+    "invoice": "فاکتور",
+    "service": "سرویس",
+    "test": "تست",
+    "blocked": "مسدود",
+    "active": "فعال"
   }
 }

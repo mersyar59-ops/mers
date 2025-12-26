@@ -7,7 +7,6 @@ from datetime import datetime
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
-from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from database.crud import user as crud_user
 from database.crud import marzban_link as crud_marzban_link
 from database.crud.user import toggle_user_block
@@ -19,7 +18,7 @@ from shared import panel_utils
 LOGGER = logging.getLogger(__name__)
 
 # Conversation states
-AWAIT_USER_ID, MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT = range(4)
+AWAIT_USER_ID, MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT, SEND_MESSAGE = range(5)
 
 # Constants
 GB_IN_BYTES = 1024 ** 3
@@ -49,7 +48,7 @@ def _format_time_ago(dt: datetime) -> str:
     days = diff.days
     
     if minutes < 1:
-        return "همین الان"
+        return _("user_info.profile.right_now")
     elif minutes < 60:
         return _("user_info.profile.minutes_ago", minutes=minutes)
     elif hours < 24:
@@ -87,7 +86,7 @@ async def show_user_full_profile(update: Update, context: ContextTypes.DEFAULT_T
     pending_count = len(user_data.pending_invoices) if user_data.pending_invoices else 0
     
     status_emoji = "🚫" if user_data.is_blocked else "✅"
-    status_text = "مسدود" if user_data.is_blocked else "فعال"
+    status_text = _("user_info.card.blocked") if user_data.is_blocked else _("user_info.card.active")
     username_text = f"@{user_data.username}" if user_data.username else "—"
     
     message_parts = [
@@ -95,31 +94,33 @@ async def show_user_full_profile(update: Update, context: ContextTypes.DEFAULT_T
         f"║  👤 {user_data.first_name or '—'} │ {username_text}",
         f"║  🆔 `{target_user_id}` │ {status_emoji} {status_text}",
         "╠══════════════════════════════════╣",
-        f"║  💳 {_format_currency(user_data.wallet_balance)} تومان │ 🧾 {pending_count} فاکتور",
-        f"║  📱 {len(links)} سرویس │ 🎁 {user_data.test_accounts_received} تست",
+        f"║  💳 {_format_currency(user_data.wallet_balance)} {_('user_info.card.toman')} │ 🧾 {pending_count} {_('user_info.card.invoice')}",
+        f"║  📱 {len(links)} {_('user_info.card.service')} │ 🎁 {user_data.test_accounts_received} {_('user_info.card.test')}",
         "╚══════════════════════════════════╝",
     ]
     
     message_text = "\n".join(message_parts)
     
-    block_text = "🔓 آنبلاک" if user_data.is_blocked else "🚫 بلاک"
+    block_text = _("user_info.menu.unblock_user") if user_data.is_blocked else _("user_info.menu.block_user")
     
     inline_keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("👤 پروفایل", callback_data=f"tab_profile_{target_user_id}"),
-            InlineKeyboardButton(f"📱 سرویس‌ها ({len(links)})", callback_data=f"tab_services_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.buttons.refresh"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())
         ],
         [
-            InlineKeyboardButton("💰 مالی", callback_data=f"tab_financial_{target_user_id}"),
-            InlineKeyboardButton("📝 یادداشت", callback_data=f"tab_note_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.buttons.profile"), callback_data=f"tab_profile_{target_user_id}"),
+            InlineKeyboardButton(f"{_('user_info.buttons.services')} ({len(links)})", callback_data=f"tab_services_{target_user_id}"),
+        ],
+        [
+            InlineKeyboardButton(_("user_info.buttons.financial"), callback_data=f"tab_financial_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.buttons.note"), callback_data=f"tab_note_{target_user_id}"),
         ],
         [
             InlineKeyboardButton(block_text, callback_data=f"toggle_block_{target_user_id}"),
-            InlineKeyboardButton("📨 پیام", callback_data=f"send_message_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.buttons.message"), callback_data=f"send_message_{target_user_id}"),
         ],
         [
-            InlineKeyboardButton("🔄 بروزرسانی", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
-            InlineKeyboardButton("❌ بستن", callback_data=UserInfoCallback("close").to_string()),
+            InlineKeyboardButton(_("user_info.buttons.back_to_main"), callback_data=UserInfoCallback("close").to_string())
         ]
     ])
     
@@ -150,6 +151,7 @@ async def show_user_full_profile(update: Update, context: ContextTypes.DEFAULT_T
     
     return MAIN_MENU
 
+
 async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """تب پروفایل"""
     query = update.callback_query
@@ -164,18 +166,18 @@ async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return MAIN_MENU
     
     username_text = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
-    status_text = "🚫 مسدود" if user_data.is_blocked else "✅ فعال"
+    status_text = _("user_info.profile.status_blocked") if user_data.is_blocked else _("user_info.profile.status_active")
     
     message_parts = [
         "╔══════════════════════════════════╗",
-        f"║  👤 پروفایل کاربر",
+        f"║  {_('user_info.profile.title')}",
         "╠══════════════════════════════════╣",
-        f"║  🆔 آیدی: `{target_user_id}`",
-        f"║  👤 نام: {user_data.first_name or '—'}",
-        f"║  📱 یوزرنیم: {username_text}",
-        f"║  📅 عضویت: {_format_jalali_date(user_data.join_date)}",
-        f"║  ⏰ آخرین فعالیت: {_format_time_ago(user_data.last_activity)}",
-        f"║  🔒 وضعیت: {status_text}",
+        f"║  {_('user_info.profile.user_id', user_id=target_user_id)}",
+        f"║  {_('user_info.profile.name', name=user_data.first_name or '—')}",
+        f"║  {_('user_info.profile.username', username=username_text)}",
+        f"║  {_('user_info.profile.join_date', date=_format_jalali_date(user_data.join_date))}",
+        f"║  {_('user_info.profile.last_activity', activity=_format_time_ago(user_data.last_activity))}",
+        f"║  🔒 {status_text}",
         "╚══════════════════════════════════╝",
     ]
     
@@ -183,7 +185,7 @@ async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     
     inline_keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
+            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
         ]
     ])
     
@@ -203,12 +205,12 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     
     message_parts = [
         "╔══════════════════════════════════╗",
-        f"║  📱 سرویس‌ها ({len(links)})",
+        f"║  {_('user_info.services.title')} ({len(links)})",
         "╠══════════════════════════════════╣",
     ]
     
     if not links:
-        message_parts.append("║  ❌ هیچ سرویسی متصل نیست")
+        message_parts.append(f"║  {_('user_info.services.no_services')}")
     else:
         tasks = [panel_utils.get_user_data_from_panels(link.marzban_username) for link in links]
         results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -219,36 +221,35 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             
             service = result
             username = service.get("username", "N/A")
-            status = service.get("status", "unknown")
             
-            data_limit = service.get("data_limit", 0)
-            used_traffic = service.get("used_traffic", 0)
+            data_limit = service.get("data_limit") or 0
+            used_traffic = service.get("used_traffic") or 0
             
             if data_limit > 0:
                 remaining_gb = (data_limit - used_traffic) / GB_IN_BYTES
                 total_gb = data_limit / GB_IN_BYTES
                 data_text = f"{remaining_gb:.1f}/{total_gb:.0f} GB"
             else:
-                data_text = "♾️ نامحدود"
+                data_text = _("user_info.services.unlimited")
             
             expire_ts = service.get("expire")
             if expire_ts and expire_ts > 0:
                 expire_date = datetime.fromtimestamp(expire_ts)
                 days_left = (expire_date - datetime.now()).days
                 if days_left < 0:
-                    time_text = "❌ منقضی"
+                    time_text = _("user_info.services.expired")
                     status_emoji = "🔴"
                 elif days_left == 0:
-                    time_text = "⚠️ امروز"
+                    time_text = _("user_info.services.today")
                     status_emoji = "🟡"
                 elif days_left <= 3:
-                    time_text = f"⚠️ {days_left} روز"
+                    time_text = _("user_info.services.days_warning", days=days_left)
                     status_emoji = "🟡"
                 else:
-                    time_text = f"{days_left} روز"
+                    time_text = _("user_info.services.days_left", days=days_left)
                     status_emoji = "🟢"
             else:
-                time_text = "♾️ نامحدود"
+                time_text = _("user_info.services.unlimited")
                 status_emoji = "🟢"
             
             panel_name = links[i].panel.name if links[i].panel else "—"
@@ -264,7 +265,7 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     
     inline_keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
+            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
         ]
     ])
     
@@ -289,11 +290,11 @@ async def show_tab_financial(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     message_parts = [
         "╔══════════════════════════════════╗",
-        f"║  💰 اطلاعات مالی",
+        f"║  {_('user_info.financial.title')}",
         "╠══════════════════════════════════╣",
-        f"║  💳 موجودی: {_format_currency(user_data.wallet_balance)} تومان",
-        f"║  🧾 فاکتور باز: {pending_count}",
-        f"║  🎁 اکانت تست: {user_data.test_accounts_received}",
+        f"║  {_('user_info.financial.balance', balance=_format_currency(user_data.wallet_balance))}",
+        f"║  {_('user_info.financial.pending_invoices', count=pending_count)}",
+        f"║  {_('user_info.financial.test_accounts', count=user_data.test_accounts_received)}",
         "╚══════════════════════════════════╝",
     ]
     
@@ -301,10 +302,10 @@ async def show_tab_financial(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     inline_keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("💰 شارژ کیف پول", callback_data=f"charge_wallet_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.financial.charge_wallet"), callback_data=f"charge_wallet_{target_user_id}"),
         ],
         [
-            InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
+            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
         ]
     ])
     
@@ -325,11 +326,11 @@ async def show_tab_note(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         await query.edit_message_text(_("user_info.prompts.user_not_found", user_id=target_user_id))
         return MAIN_MENU
     
-    current_note = user_data.admin_note if user_data.admin_note else "یادداشتی ثبت نشده"
+    current_note = user_data.admin_note if user_data.admin_note else _("user_info.note.no_note")
     
     message_parts = [
         "╔══════════════════════════════════╗",
-        f"║  📝 یادداشت مدیر",
+        f"║  {_('user_info.note.title')}",
         "╠══════════════════════════════════╣",
         f"║  {current_note}",
         "╚══════════════════════════════════╝",
@@ -338,16 +339,17 @@ async def show_tab_note(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     message_text = "\n".join(message_parts)
     
     buttons = [
-        [InlineKeyboardButton("✏️ ویرایش", callback_data=UserInfoCallback("edit_note", target_user_id).to_string())]
+        [InlineKeyboardButton(_("user_info.buttons.edit_note"), callback_data=UserInfoCallback("edit_note", target_user_id).to_string())]
     ]
     if user_data.admin_note:
-        buttons.append([InlineKeyboardButton("🗑️ حذف", callback_data=UserInfoCallback("delete_note", target_user_id).to_string())])
-    buttons.append([InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())])
+        buttons.append([InlineKeyboardButton(_("user_info.buttons.delete_note"), callback_data=UserInfoCallback("delete_note", target_user_id).to_string())])
+    buttons.append([InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())])
     
     inline_keyboard = InlineKeyboardMarkup(buttons)
     
     await query.edit_message_text(message_text, reply_markup=inline_keyboard, parse_mode=ParseMode.MARKDOWN)
     return MAIN_MENU
+
 
 async def start_customer_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text(
@@ -415,7 +417,7 @@ async def show_note_manager(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     ]
     if user_data.admin_note:
         buttons.append([InlineKeyboardButton(_("user_info.buttons.delete_note"), callback_data=UserInfoCallback("delete_note", target_user_id).to_string())])
-    buttons.append([InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())])
+    buttons.append([InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())])
 
     inline_keyboard = InlineKeyboardMarkup(buttons)
 
@@ -516,6 +518,8 @@ async def handle_block_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.effective_message.reply_text(_("user_info.block.unblocked", user_id=target_user_id))
 
     return await show_user_full_profile(update, context)
+
+
 async def handle_toggle_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """تغییر وضعیت بلاک از دکمه شیشه‌ای"""
     query = update.callback_query
@@ -530,26 +534,71 @@ async def handle_toggle_block(update: Update, context: ContextTypes.DEFAULT_TYPE
     LOGGER.info(f"Result: success={success}, is_blocked={is_blocked}")
     
     if not success:
-        await query.answer("❌ خطا در تغییر وضعیت", show_alert=True)
+        await query.answer(_("user_info.block.error"), show_alert=True)
         return MAIN_MENU
     
     if is_blocked:
-        await query.answer("🚫 کاربر مسدود شد", show_alert=True)
+        await query.answer(_("user_info.block.blocked", user_id=target_user_id), show_alert=True)
     else:
-        await query.answer("✅ کاربر آزاد شد", show_alert=True)
+        await query.answer(_("user_info.block.unblocked", user_id=target_user_id), show_alert=True)
     
     return await show_user_full_profile(update, context)
+
 
 async def display_user_info_action(update: Update, context: ContextTypes.DEFAULT_TYPE, telegram_id: int):
     """تابع wrapper برای نمایش اطلاعات کاربر از ماژول‌های دیگر"""
     context.user_data['target_user_id'] = telegram_id
     return await show_user_full_profile(update, context)
 
+
 async def handle_coming_soon(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """پیام موقت برای دکمه‌های در حال توسعه"""
     query = update.callback_query
-    await query.answer("🚧 این قابلیت به زودی اضافه می‌شود!", show_alert=True)
+    await query.answer(_("user_info.messages.coming_soon"), show_alert=True)
     return MAIN_MENU
+
+
+async def handle_send_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """شروع ارسال پیام به کاربر"""
+    query = update.callback_query
+    await query.answer()
+    
+    target_user_id = int(query.data.split("_")[-1])
+    context.user_data['message_target_user_id'] = target_user_id
+    
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("user_info.buttons.cancel"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())]
+    ])
+    
+    await query.edit_message_text(
+        _("user_info.message.enter"),
+        reply_markup=keyboard
+    )
+    return SEND_MESSAGE
+
+
+async def process_send_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """پردازش و ارسال پیام به کاربر"""
+    message_text = update.message.text
+    target_user_id = context.user_data.get('message_target_user_id')
+    
+    if not target_user_id:
+        await update.message.reply_text(_("user_info.messages.error_generic"))
+        return MAIN_MENU
+    
+    try:
+        await context.bot.send_message(
+            chat_id=target_user_id,
+            text=f"{_('user_info.message.prefix')}{message_text}"
+        )
+        await update.message.reply_text(_("user_info.message.sent"))
+    except Exception as e:
+        LOGGER.warning(f"Could not send message to {target_user_id}: {e}")
+        await update.message.reply_text(_("user_info.message.failed"))
+    
+    context.user_data.pop('message_target_user_id', None)
+    context.user_data['target_user_id'] = target_user_id
+    return await show_user_full_profile(update, context)
 
 
 async def handle_charge_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -559,36 +608,35 @@ async def handle_charge_wallet(update: Update, context: ContextTypes.DEFAULT_TYP
     
     target_user_id = int(query.data.split("_")[-1])
     
-    # ذخیره اطلاعات برای balance_management
     user_info = await crud_user.get_user_by_id(target_user_id)
     if not user_info:
-        await query.answer("❌ کاربر یافت نشد", show_alert=True)
+        await query.answer(_("user_info.prompts.user_not_found", user_id=target_user_id), show_alert=True)
         return MAIN_MENU
     
     context.user_data['managed_user_id'] = target_user_id
     context.user_data['managed_user_info'] = user_info
     
-    # نمایش منوی شارژ
     balance = await crud_user.get_user_wallet_balance(target_user_id) or 0
     
-    text = f"💰 مدیریت موجودی\n\n"
-    text += f"👤 کاربر: {user_info.first_name}\n"
-    text += f"🆔 آیدی: `{target_user_id}`\n"
-    text += f"💳 موجودی فعلی: {int(balance):,} تومان\n\n"
-    text += "یک گزینه انتخاب کنید:"
+    text = f"{_('user_info.financial.title')}\n\n"
+    text += f"{_('user_info.profile.name', name=user_info.first_name)}\n"
+    text += f"{_('user_info.profile.user_id', user_id=target_user_id)}\n"
+    text += f"{_('user_info.financial.balance', balance=f'{int(balance):,}')}\n\n"
+    text += _("user_info.messages.select_option")
     
     keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("➕ افزایش", callback_data=f"wallet_increase_{target_user_id}"),
-            InlineKeyboardButton("➖ کاهش", callback_data=f"wallet_decrease_{target_user_id}")
+            InlineKeyboardButton(_("user_info.financial.increase"), callback_data=f"wallet_increase_{target_user_id}"),
+            InlineKeyboardButton(_("user_info.financial.decrease"), callback_data=f"wallet_decrease_{target_user_id}")
         ],
         [
-            InlineKeyboardButton("🔙 بازگشت", callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())
+            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string())
         ]
     ])
     
     await query.edit_message_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
     return MAIN_MENU
+
 
 async def handle_wallet_increase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """درخواست مبلغ افزایش"""
@@ -600,11 +648,11 @@ async def handle_wallet_increase(update: Update, context: ContextTypes.DEFAULT_T
     context.user_data['wallet_user_id'] = target_user_id
     
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("❌ انصراف", callback_data=f"charge_wallet_{target_user_id}")]
+        [InlineKeyboardButton(_("user_info.buttons.cancel"), callback_data=f"charge_wallet_{target_user_id}")]
     ])
     
     await query.edit_message_text(
-        "➕ مبلغ افزایش موجودی را به تومان وارد کنید:",
+        _("user_info.financial.enter_increase"),
         reply_markup=keyboard
     )
     return WALLET_AMOUNT
@@ -620,11 +668,11 @@ async def handle_wallet_decrease(update: Update, context: ContextTypes.DEFAULT_T
     context.user_data['wallet_user_id'] = target_user_id
     
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("❌ انصراف", callback_data=f"charge_wallet_{target_user_id}")]
+        [InlineKeyboardButton(_("user_info.buttons.cancel"), callback_data=f"charge_wallet_{target_user_id}")]
     ])
     
     await query.edit_message_text(
-        "➖ مبلغ کاهش موجودی را به تومان وارد کنید:",
+        _("user_info.financial.enter_decrease"),
         reply_markup=keyboard
     )
     return WALLET_AMOUNT
@@ -637,14 +685,14 @@ async def process_wallet_amount(update: Update, context: ContextTypes.DEFAULT_TY
         if amount <= 0:
             raise ValueError
     except (ValueError, TypeError):
-        await update.message.reply_text("❌ مبلغ نامعتبر است. لطفاً یک عدد مثبت وارد کنید:")
+        await update.message.reply_text(_("user_info.financial.invalid_amount"))
         return WALLET_AMOUNT
     
     action = context.user_data.get('wallet_action')
     target_user_id = context.user_data.get('wallet_user_id')
     
     if not action or not target_user_id:
-        await update.message.reply_text("❌ خطا! لطفاً دوباره تلاش کنید.")
+        await update.message.reply_text(_("user_info.messages.error_generic"))
         return MAIN_MENU
     
     admin_name = update.effective_user.full_name
@@ -653,33 +701,31 @@ async def process_wallet_amount(update: Update, context: ContextTypes.DEFAULT_TY
     if action == 'increase':
         new_balance = await crud_user.increase_wallet_balance(target_user_id, amount)
         if new_balance is not None:
-            await update.message.reply_text(f"✅ مبلغ {amount:,} تومان به کیف پول اضافه شد.\n💳 موجودی جدید: {int(new_balance):,} تومان")
+            await update.message.reply_text(_("user_info.financial.increased", amount=f"{amount:,}", new_balance=f"{int(new_balance):,}"))
             try:
                 await context.bot.send_message(
                     chat_id=target_user_id,
-                    text=f"💰 کیف پول شما توسط {admin_name} شارژ شد!\n➕ مبلغ: {amount:,} تومان\n💳 موجودی جدید: {int(new_balance):,} تومان"
+                    text=_("user_info.financial.notify_increase", admin=admin_name, amount=f"{amount:,}", new_balance=f"{int(new_balance):,}")
                 )
             except Exception as e:
                 LOGGER.warning(f"Could not notify user {target_user_id}: {e}")
     else:
         new_balance = await crud_user.decrease_wallet_balance(target_user_id, amount)
         if new_balance is not None:
-            await update.message.reply_text(f"✅ مبلغ {amount:,} تومان از کیف پول کسر شد.\n💳 موجودی جدید: {int(new_balance):,} تومان")
+            await update.message.reply_text(_("user_info.financial.decreased", amount=f"{amount:,}", new_balance=f"{int(new_balance):,}"))
             try:
                 await context.bot.send_message(
                     chat_id=target_user_id,
-                    text=f"💰 از کیف پول شما توسط {admin_name} کسر شد.\n➖ مبلغ: {amount:,} تومان\n💳 موجودی جدید: {int(new_balance):,} تومان"
+                    text=_("user_info.financial.notify_decrease", admin=admin_name, amount=f"{amount:,}", new_balance=f"{int(new_balance):,}")
                 )
             except Exception as e:
                 LOGGER.warning(f"Could not notify user {target_user_id}: {e}")
         else:
-            await update.message.reply_text("❌ موجودی کافی نیست!")
+            await update.message.reply_text(_("user_info.financial.insufficient"))
             return WALLET_AMOUNT
     
-    # پاکسازی
     context.user_data.pop('wallet_action', None)
     context.user_data.pop('wallet_user_id', None)
     
-    # بازگشت به پروفایل
     context.user_data['target_user_id'] = target_user_id
     return await show_user_full_profile(update, context)

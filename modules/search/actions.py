@@ -77,7 +77,7 @@ async def _search_by_telegram_id(update: Update, context: ContextTypes.DEFAULT_T
             [[KeyboardButton(_("user_info.menu.back_to_main"))]],
             resize_keyboard=True
         )
-        await update.message.reply_text("🔍", reply_markup=back_keyboard)
+        await update.message.reply_text("📋 اطلاعات جامع کاربر:", reply_markup=back_keyboard)
         
         from .display import show_user_full_profile
         return await show_user_full_profile(update, context)

@@ -1,4 +1,4 @@
-# FILE: bot.py (UPDATED WITH APScheduler)
+﻿# FILE: bot.py (UPDATED WITH APScheduler)
 
 import logging
 import logging.handlers
@@ -19,7 +19,7 @@ from core.panel_api.marzban import close_marzban_client
 from database import engine as db_engine
 
 # ==========================================
-# 🔧 WINDOWS FIX
+# ًں”§ WINDOWS FIX
 # ==========================================
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -71,7 +71,7 @@ async def update_user_activity(update: object, context: ContextTypes.DEFAULT_TYP
 async def post_shutdown(application: Application):
     LOGGER.info("Shutdown signal received. Closing resources...")
     
-    # توقف APScheduler
+    # طھظˆظ‚ظپ APScheduler
     try:
         from modules.jobs import get_scheduler
         scheduler = get_scheduler()
@@ -90,21 +90,21 @@ async def post_shutdown(application: Application):
 
 
 async def heartbeat(context: ContextTypes.DEFAULT_TYPE):
-    LOGGER.info("❤️ Heartbeat: Bot is alive and the JobQueue is running.")
+    LOGGER.info("â‌¤ï¸ڈ Heartbeat: Bot is alive and the JobQueue is running.")
 
 
 async def post_init(application: Application):
     """
-    تابع راه‌اندازی اولیه
+    طھط§ط¨ط¹ ط±ط§ظ‡â€Œط§ظ†ط¯ط§ط²غŒ ط§ظˆظ„غŒظ‡
     """
     try:
         await db_engine.init_db()
         LOGGER.info("Database connection initialized successfully.")
     except Exception as e:
-        LOGGER.critical(f"🔥 FATAL ERROR: Could not connect to database! Reason: {e}")
+        LOGGER.critical(f"ًں”¥ FATAL ERROR: Could not connect to database! Reason: {e}")
         sys.exit(1)
 
-    # ست کردن admin_id برای jobs
+    # ط³طھ ع©ط±ط¯ظ† admin_id ط¨ط±ط§غŒ jobs
     if config.AUTHORIZED_USER_IDS:
         admin_id_for_jobs = config.AUTHORIZED_USER_IDS[0]
         application.bot_data['admin_id_for_jobs'] = admin_id_for_jobs
@@ -112,18 +112,18 @@ async def post_init(application: Application):
     else:
         LOGGER.warning("No AUTHORIZED_USER_IDS found. Daily jobs will not have a target admin.")
 
-    # راه‌اندازی APScheduler
+    # ط±ط§ظ‡â€Œط§ظ†ط¯ط§ط²غŒ APScheduler
     try:
         from modules.jobs import init_scheduler
         await init_scheduler(application)
-        LOGGER.info("✅ APScheduler initialized successfully.")
+        LOGGER.info("âœ… APScheduler initialized successfully.")
     except Exception as e:
-        LOGGER.error(f"❌ Failed to initialize APScheduler: {e}", exc_info=True)
+        LOGGER.error(f"â‌Œ Failed to initialize APScheduler: {e}", exc_info=True)
 
 
     LOGGER.info("Registering all application handlers...")
 
-    # ایمپورت کردن ماژول‌ها
+    # ط§غŒظ…ظ¾ظˆط±طھ ع©ط±ط¯ظ† ظ…ط§عکظˆظ„â€Œظ‡ط§
     from modules.general import handler as general_handler
     from modules.marzban import handler as marzban_handler
     from modules.customer import handler as customer_handler
@@ -140,7 +140,7 @@ async def post_init(application: Application):
     from modules import customer_chat
     from modules.admin_manager import handler as admin_manager_handler
 
-    # ثبت هندلرها
+    # ط«ط¨طھ ظ‡ظ†ط¯ظ„ط±ظ‡ط§
     general_handler.register_gatekeeper(application)
     application.add_handler(TypeHandler(Update, update_user_activity), group=-1)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, debug_update_logger), group=-1)
@@ -177,7 +177,7 @@ def main() -> None:
     args = parser.parse_args()
 
     LOGGER.info("===================================")
-    LOGGER.info("🚀 Starting bot...")
+    LOGGER.info("ًںڑ€ Starting bot...")
 
     persistence = PicklePersistence(filepath="bot_persistence.pickle")
 
@@ -192,11 +192,11 @@ def main() -> None:
         .build()
     )
 
-    # فقط heartbeat با PTB JobQueue
-    # بقیه جاب‌ها با APScheduler مدیریت می‌شوند
+    # ظپظ‚ط· heartbeat ط¨ط§ PTB JobQueue
+    # ط¨ظ‚غŒظ‡ ط¬ط§ط¨â€Œظ‡ط§ ط¨ط§ APScheduler ظ…ط¯غŒط±غŒطھ ظ…غŒâ€Œط´ظˆظ†ط¯
     if application.job_queue:
         application.job_queue.run_repeating(heartbeat, interval=3600, first=10, name="heartbeat")
-        LOGGER.info("❤️ Heartbeat job scheduled with PTB JobQueue.")
+        LOGGER.info("â‌¤ï¸ڈ Heartbeat job scheduled with PTB JobQueue.")
 
     # --- Webhook / Polling Setup ---
     BOT_DOMAIN = os.getenv("BOT_DOMAIN")
@@ -228,3 +228,4 @@ if __name__ == '__main__':
         main()
     except Exception as e:
         logging.critical("A critical error occurred in the main execution block.", exc_info=True)
+

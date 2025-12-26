@@ -23,6 +23,8 @@ from typing import List, Dict, Any, Optional
 from core.panel_api.base import PanelAPI
 from core.panel_api.marzban import MarzbanPanel
 from database.crud import panel_credential as crud_panel
+from database.crud import marzban_link as crud_link
+
 from modules.marzban.actions import helpers as marzban_helpers
 from shared.translator import _
 
@@ -517,10 +519,16 @@ async def show_user_details_panel(
             expire_str = translator.get("marzban.marzban_display.expired")
 
     message_text = ""
+        # Get linked Telegram user ID
+    linked_telegram_id = await crud_link.get_telegram_id_by_marzban_username(username)
+    telegram_id_str = f"`{linked_telegram_id}`" if linked_telegram_id else translator.get("marzban.marzban_display.no_linked_user")
+
     if success_message:
         message_text += f"{success_message}\n{'-'*20}\n"
 
     message_text += translator.get("marzban.marzban_display.user_details_title", username=username)
+    message_text += f"{translator.get('marzban.marzban_display.telegram_id_label')} {telegram_id_str}\n"
+
     message_text += f"{translator.get('marzban.marzban_display.user_status_label')} {online_status}\n"
     message_text += f"{translator.get('marzban.marzban_display.user_usage_label')} {usage_str}\n"
     message_text += f"{translator.get('marzban.marzban_display.user_expiry_label')} `{expire_str}`"
