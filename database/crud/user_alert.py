@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.models.user_alert import UserAlert, AlertType
 from database.engine import get_async_session
 
-
 async def was_alert_sent(
     telegram_id: int,
     panel_username: str,
@@ -34,7 +33,7 @@ async def was_alert_sent(
         )
         
         result = await s.execute(stmt)
-        return result.scalar_one_or_none() is not None
+        return result.scalars().first() is not None
     
     if session:
         return await _check(session)

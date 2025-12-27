@@ -1,4 +1,4 @@
-# FILE: modules/reminder/handler.py (نسخه نهایی با روش تمیزتر برای رفع هشدار VS Code)
+# FILE: modules/reminder/handler.py
 
 import logging
 from telegram import Update
@@ -7,10 +7,10 @@ from telegram.ext import (
     CommandHandler, CallbackQueryHandler, ConversationHandler
 )
 
-# 1. وارد کردن ConversationHandler اصلی (که fallbacks ندارد)
-from .actions.daily_note import daily_notes_conv
+from .actions.daily_note import daily_notes_conv, standalone_handlers
 from .actions import settings
 from shared.keyboards import get_notes_management_keyboard
+from shared.translator import _
 from modules.marzban.actions import note
 
 LOGGER = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ LOGGER = logging.getLogger(__name__)
 async def show_notes_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Displays the 'Notes Management' menu."""
     await update.message.reply_text(
-        "به بخش «مدیریت یادداشت‌ها» خوش آمدید.",
+        _("reminder.daily_notes.welcome"),
         reply_markup=get_notes_management_keyboard()
     )
 
@@ -53,7 +53,12 @@ def register(application: Application) -> None:
     )
     
     application.add_handler(settings.reminder_settings_conv, group=1)
-    application.add_handler(complete_daily_notes_conv, group=1) # <-- از ConversationHandler جدید استفاده می‌کنیم
+    application.add_handler(complete_daily_notes_conv, group=1)
+    
+    # Register standalone callback handlers for daily notes
+    for handler in standalone_handlers:
+        application.add_handler(handler, group=1)
+    
     # Handler for closing reminder messages
     async def close_reminder_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
@@ -66,5 +71,3 @@ def register(application: Application) -> None:
     application.add_handler(CallbackQueryHandler(close_reminder_message, pattern=r'^close_reminder_message$'))
     application.add_handler(MessageHandler(filters.Regex('^📓 مدیریت یادداشت‌ها$'), show_notes_management_menu), group=1)
     application.add_handler(MessageHandler(filters.Regex('^👤 اشتراک‌های ثبت‌شده$'), note.list_users_with_subscriptions), group=1)
-
-

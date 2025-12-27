@@ -1,245 +1,339 @@
-# --- START OF FILE modules/reminder/actions/daily_note.py ---
 import logging
-import uuid
-from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
-    ContextTypes, ConversationHandler, MessageHandler,
-    filters, CallbackQueryHandler, CommandHandler
+    ContextTypes, ConversationHandler, CallbackQueryHandler,
+    MessageHandler, filters, CommandHandler
 )
-from telegram.constants import ParseMode
-from telegram.helpers import escape_markdown
 
-from database.crud import admin_daily_note as crud_daily_note
+from database.crud import admin_daily_note as crud_note
+from shared.auth import admin_only
 from shared.keyboards import get_settings_and_tools_keyboard
+from shared.translator import _
 
 LOGGER = logging.getLogger(__name__)
 
-(
-    MAIN_MENU, LIST_NOTES, VIEW_NOTE,
-    ADD_GET_TITLE, ADD_GET_TEXT, CONFIRM_DELETE,
-    EDIT_CHOICE, EDIT_GET_TITLE, EDIT_GET_TEXT
-) = range(9)
+# States for ConversationHandler
+ADD_TITLE, ADD_BODY = range(2)
+EDIT_VALUE = 2
 
 
-async def main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    is_entry = update.message is not None
+def _get_main_menu_keyboard():
+    """Build main menu keyboard for daily notes"""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_add"), callback_data="daily_note_add")],
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_list"), callback_data="daily_note_list")],
 
-    keyboard = [
-        [
-            InlineKeyboardButton("➕ افزودن یادداشت جدید", callback_data="dnote_add_prompt"),
-            InlineKeyboardButton(" L️ لیست یادداشت‌ها", callback_data="dnote_list_prompt")
-        ],
-        [InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="cancel_conv")]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    text = "🗒️ **مدیریت یادداشت‌های روزانه**\n\nلطفاً یک گزینه را انتخاب کنید."
-
-    if is_entry:
-        if update.message:
-            await update.message.delete()
-        sent_message = await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text=text,
-            reply_markup=reply_markup,
-            parse_mode=ParseMode.MARKDOWN
-        )
-        context.user_data['main_menu_message'] = sent_message
-    else:
-        await update.callback_query.edit_message_text(
-            text=text,
-            reply_markup=reply_markup,
-            parse_mode=ParseMode.MARKDOWN
-        )
-
-    return MAIN_MENU
+    ])
 
 
-async def _build_list_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    notes = await crud_daily_note.get_all_daily_notes()
-    keyboard = []
-    text = " L️ **لیست یادداشت‌ها**\n\n"
+@admin_only
+async def daily_notes_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show daily notes management menu"""
+    await update.message.reply_text(
+        _("reminder.daily_notes.menu_title"),
+        reply_markup=_get_main_menu_keyboard(),
+        parse_mode="Markdown"
+    )
 
+
+@admin_only
+async def daily_notes_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show daily notes menu from callback"""
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text(
+        _("reminder.daily_notes.menu_title"),
+        reply_markup=_get_main_menu_keyboard(),
+        parse_mode="Markdown"
+    )
+
+
+@admin_only
+async def list_notes(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """List all daily notes"""
+    query = update.callback_query
+    await query.answer()
+    
+    notes = await crud_note.get_all_daily_notes()
+    
+    text = _("reminder.daily_notes.list_title")
+    
     if not notes:
-        text += "هیچ یادداشتی برای نمایش وجود ندارد."
+        text += _("reminder.daily_notes.list_empty")
     else:
-        text += "برای مشاهده، ویرایش یا حذف، روی عنوان کلیک کنید."
-        for note in notes:
-            keyboard.append([InlineKeyboardButton(note.title or "بدون عنوان", callback_data=f"dnote_view_{note.id}")])
+        text += _("reminder.daily_notes.list_hint")
     
-    keyboard.append([InlineKeyboardButton("🔙 بازگشت به منو", callback_data="dnote_main_menu_prompt")])
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    await update.callback_query.edit_message_text(text, reply_markup=reply_markup, parse_mode=ParseMode.MARKDOWN)
+    buttons = []
+    for note in notes:
+        title = note.title or _("reminder.daily_notes.no_title")
+        buttons.append([InlineKeyboardButton(title, callback_data=f"daily_note_view_{note.id}")])
+    
+    buttons.append([InlineKeyboardButton(_("reminder.daily_notes.btn_back_menu"), callback_data="daily_notes_menu")])
+    
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(buttons),
+        parse_mode="Markdown"
+    )
 
 
-async def _build_view_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    note_id = context.user_data.get('current_note_id')
-    note_to_show = await crud_daily_note.get_daily_note_by_id(note_id)
-
-    if not note_to_show:
-        await update.callback_query.answer("خطا: یادداشت یافت نشد.", show_alert=True)
-        await _build_list_message(update, context)
-        return LIST_NOTES
-
-    title = escape_markdown(note_to_show.title or '')
-    body = escape_markdown(note_to_show.text or '')
-    text = f"**عنوان:** {title}\n\n**متن:**\n{body}"
-    keyboard = [
+@admin_only
+async def view_note(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """View a single note details"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    note = await crud_note.get_daily_note_by_id(note_id)
+    
+    if not note:
+        await query.edit_message_text(_("reminder.daily_notes.not_found"))
+        return
+    
+    text = _("reminder.daily_notes.view_format", title=note.title, body=note.text)
+    
+    keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("✏️ ویرایش", callback_data="dnote_edit_prompt"),
-            InlineKeyboardButton("🗑️ حذف", callback_data="dnote_delete_prompt")
+            InlineKeyboardButton(_("reminder.daily_notes.btn_edit"), callback_data=f"daily_note_edit_{note_id}"),
+            InlineKeyboardButton(_("reminder.daily_notes.btn_delete"), callback_data=f"daily_note_delete_{note_id}")
         ],
-        [InlineKeyboardButton("🔙 بازگشت به لیست", callback_data="dnote_list_prompt")]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    await update.callback_query.edit_message_text(text, reply_markup=reply_markup, parse_mode=ParseMode.MARKDOWN)
-    return VIEW_NOTE
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_back_list"), callback_data="daily_note_list")]
+    ])
+    
+    await query.edit_message_text(text, reply_markup=keyboard, parse_mode="Markdown")
 
 
-async def list_notes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    await _build_list_message(update, context)
-    return LIST_NOTES
+# ===== ADD NOTE CONVERSATION =====
+
+@admin_only
+async def start_add_note(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Start adding a new note - ask for title"""
+    query = update.callback_query
+    await query.answer()
+    
+    await query.edit_message_text(
+        _("reminder.daily_notes.prompt_title_step1"),
+        parse_mode="Markdown"
+    )
+    return ADD_TITLE
 
 
-async def view_note(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    context.user_data['current_note_id'] = update.callback_query.data.split('_')[-1]
-    return await _build_view_message(update, context)
-
-
-async def add_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    await update.callback_query.edit_message_text("۱/۲ - لطفاً **عنوان** یادداشت را وارد کنید.\n\nبرای لغو /cancel را ارسال کنید.")
-    return ADD_GET_TITLE
-
-
-async def add_get_title(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+@admin_only
+async def receive_title(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive title and ask for body"""
     context.user_data['new_note_title'] = update.message.text
-    await update.message.reply_text("✅ عنوان ذخیره شد.\n\n۲/۲ - لطفاً **متن کامل** یادداشت را وارد کنید.\n\nبرای لغو /cancel را ارسال کنید.")
-    return ADD_GET_TEXT
+    
+    await update.message.reply_text(
+        _("reminder.daily_notes.prompt_body_step2"),
+        parse_mode="Markdown"
+    )
+    return ADD_BODY
 
 
-async def add_get_text_and_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    note_id = str(uuid.uuid4())
-    title = context.user_data.pop('new_note_title', 'Untitled')
-    text = update.message.text
-    await crud_daily_note.add_daily_note({'id': note_id, 'title': title, 'text': text})
+@admin_only
+async def receive_body(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive body and save the note"""
+    title = context.user_data.get('new_note_title', '')
+    body = update.message.text
     
-    await update.message.reply_text("✅ یادداشت جدید با موفقیت ذخیره شد.", reply_markup=get_settings_and_tools_keyboard())
+    await crud_note.add_daily_note({"title": title, "body": body})
     
-    if 'main_menu_message' in context.user_data:
-        try:
-            await context.user_data['main_menu_message'].delete()
-        except Exception:
-            pass
+    # Clean up
+    context.user_data.pop('new_note_title', None)
     
-    context.user_data.clear()
+    await update.message.reply_text(
+        _("reminder.daily_notes.saved_success"),
+        reply_markup=_get_main_menu_keyboard(),
+        parse_mode="Markdown"
+    )
     return ConversationHandler.END
 
 
-async def delete_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    keyboard = [
-        [InlineKeyboardButton("✅ بله، حذف کن", callback_data="dnote_delete_confirm")],
-        [InlineKeyboardButton("❌ خیر", callback_data=f"dnote_view_{context.user_data['current_note_id']}")]
-    ]
-    await update.callback_query.edit_message_text("آیا از حذف این یادداشت اطمینان دارید؟", reply_markup=InlineKeyboardMarkup(keyboard))
-    return CONFIRM_DELETE
+# ===== DELETE NOTE =====
 
-
-async def delete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    note_id = context.user_data.pop('current_note_id')
-    await crud_daily_note.delete_daily_note_by_id(note_id)
-    await update.callback_query.answer("یادداشت حذف شد.")
-    return await list_notes(update, context)
-
-
-async def edit_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    keyboard = [
+@admin_only
+async def confirm_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show delete confirmation"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    context.user_data['delete_note_id'] = note_id
+    
+    keyboard = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("ویرایش عنوان", callback_data="dnote_edit_title"),
-            InlineKeyboardButton("ویرایش متن", callback_data="dnote_edit_text")
-        ],
-        [InlineKeyboardButton("🔙 بازگشت", callback_data=f"dnote_view_{context.user_data['current_note_id']}")]
-    ]
-    await update.callback_query.edit_message_text("کدام بخش را ویرایش می‌کنید؟", reply_markup=InlineKeyboardMarkup(keyboard))
-    return EDIT_CHOICE
+            InlineKeyboardButton(_("reminder.daily_notes.btn_confirm_yes"), callback_data=f"daily_note_confirm_delete_{note_id}"),
+            InlineKeyboardButton(_("reminder.daily_notes.btn_confirm_no"), callback_data=f"daily_note_view_{note_id}")
+        ]
+    ])
+    
+    await query.edit_message_text(
+        _("reminder.daily_notes.confirm_delete"),
+        reply_markup=keyboard,
+        parse_mode="Markdown"
+    )
 
 
-async def edit_get_title(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
+@admin_only
+async def execute_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Execute the deletion"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    await crud_note.delete_daily_note_by_id(note_id)
+    
+    await query.edit_message_text(
+        _("reminder.daily_notes.deleted_success"),
+        reply_markup=_get_main_menu_keyboard(),
+        parse_mode="Markdown"
+    )
+
+
+# ===== EDIT NOTE =====
+
+@admin_only
+async def show_edit_options(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show edit options (title or body)"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    context.user_data['edit_note_id'] = note_id
+    
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_edit_title"), callback_data=f"daily_note_edit_title_{note_id}")],
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_edit_body"), callback_data=f"daily_note_edit_body_{note_id}")],
+        [InlineKeyboardButton(_("reminder.daily_notes.btn_back_details"), callback_data=f"daily_note_view_{note_id}")]
+    ])
+    
+    await query.edit_message_text(
+        _("reminder.daily_notes.edit_prompt"),
+        reply_markup=keyboard,
+        parse_mode="Markdown"
+    )
+
+
+@admin_only
+async def start_edit_title(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Start editing title"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    context.user_data['edit_note_id'] = note_id
     context.user_data['edit_field'] = 'title'
-    await update.callback_query.edit_message_text("لطفاً **عنوان** جدید را وارد کنید.\n\nبرای لغو /cancel را ارسال کنید.")
-    return EDIT_GET_TITLE
-
-
-async def edit_get_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.callback_query.answer()
-    context.user_data['edit_field'] = 'text'
-    await update.callback_query.edit_message_text("لطفاً **متن** جدید را وارد کنید.\n\nبرای لغو /cancel را ارسال کنید.")
-    return EDIT_GET_TEXT
-
-
-async def edit_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    note_id = context.user_data.get('current_note_id')
-    field_to_edit = context.user_data.pop('edit_field', None)
     
-    if not note_id or not field_to_edit:
-        await update.message.reply_text("خطا: اطلاعات ویرایش یافت نشد.")
-        return await main_menu(update, context)
+    await query.edit_message_text(
+        _("reminder.daily_notes.prompt_new_title"),
+        parse_mode="Markdown"
+    )
+    return EDIT_VALUE
 
-    update_data = {field_to_edit: update.message.text}
-    success = await crud_daily_note.update_daily_note(note_id, update_data)
 
-    if success:
-        await update.message.reply_text("✅ یادداشت با موفقیت ویرایش شد.")
+@admin_only
+async def start_edit_body(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Start editing body"""
+    query = update.callback_query
+    await query.answer()
+    
+    note_id = query.data.split("_")[-1]
+    context.user_data['edit_note_id'] = note_id
+    context.user_data['edit_field'] = 'body'
+    
+    await query.edit_message_text(
+        _("reminder.daily_notes.prompt_new_body"),
+        parse_mode="Markdown"
+    )
+    return EDIT_VALUE
+
+
+@admin_only
+async def receive_edit_value(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive and save the edited value"""
+    note_id = context.user_data.get('edit_note_id')
+    field = context.user_data.get('edit_field')
+    
+    if not note_id or not field:
+        await update.message.reply_text(
+            _("reminder.daily_notes.edit_data_error"),
+            reply_markup=_get_main_menu_keyboard(),
+            parse_mode="Markdown"
+        )
+        return ConversationHandler.END
+    
+    new_value = update.message.text
+    
+    note = await crud_note.get_daily_note_by_id(note_id)
+    if note:
+        if field == 'title':
+            await crud_note.update_daily_note(note_id, {"title": new_value})
+        else:
+            await crud_note.update_daily_note(note_id, {"text": new_value})
+        
+        await update.message.reply_text(
+            _("reminder.daily_notes.edited_success"),
+            reply_markup=_get_main_menu_keyboard(),
+            parse_mode="Markdown"
+        )
     else:
-        await update.message.reply_text("خطا: یادداشت برای ویرایش یافت نشد.")
+        await update.message.reply_text(
+            _("reminder.daily_notes.edit_not_found"),
+            reply_markup=_get_main_menu_keyboard(),
+            parse_mode="Markdown"
+        )
     
-    dummy_update = Update(update.update_id, callback_query=update.callback_query)
-    # The callback_query object needs to be constructed correctly for _build_view_message
-    if dummy_update.callback_query:
-        dummy_update.callback_query.message = update.message
+    # Clean up
+    context.user_data.pop('edit_note_id', None)
+    context.user_data.pop('edit_field', None)
+    
+    return ConversationHandler.END
 
-    return await _build_view_message(dummy_update, context)
 
+# ===== CANCEL =====
+
+async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cancel the current operation"""
+    context.user_data.pop('new_note_title', None)
+    context.user_data.pop('edit_note_id', None)
+    context.user_data.pop('edit_field', None)
+    context.user_data.pop('delete_note_id', None)
+    
+    if update.message:
+        await update.message.reply_text(
+            _("reminder.daily_notes.menu_title"),
+            reply_markup=_get_main_menu_keyboard(),
+            parse_mode="Markdown"
+        )
+    
+    return ConversationHandler.END
+
+
+# ===== CONVERSATION HANDLER =====
 
 daily_notes_conv = ConversationHandler(
-    entry_points=[MessageHandler(filters.Regex('^🗒️ یادداشت‌های روزانه$'), main_menu)],
-    states={
-        MAIN_MENU: [
-            CallbackQueryHandler(add_prompt, pattern='^dnote_add_prompt$'),
-            CallbackQueryHandler(list_notes, pattern='^dnote_list_prompt$'),
-        ],
-        ADD_GET_TITLE: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_get_title)],
-        ADD_GET_TEXT: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_get_text_and_save)],
-        LIST_NOTES: [
-            CallbackQueryHandler(view_note, pattern=r'^dnote_view_'),
-            CallbackQueryHandler(main_menu, pattern='^dnote_main_menu_prompt$'),
-        ],
-        VIEW_NOTE: [
-            CallbackQueryHandler(edit_prompt, pattern='^dnote_edit_prompt$'),
-            CallbackQueryHandler(delete_prompt, pattern='^dnote_delete_prompt$'),
-            CallbackQueryHandler(list_notes, pattern='^dnote_list_prompt$'),
-        ],
-        CONFIRM_DELETE: [
-            CallbackQueryHandler(delete_confirm, pattern='^dnote_delete_confirm$'),
-            CallbackQueryHandler(view_note, pattern=r'^dnote_view_'),
-        ],
-        EDIT_CHOICE: [
-            CallbackQueryHandler(edit_get_title, pattern='^dnote_edit_title$'),
-            CallbackQueryHandler(edit_get_text, pattern='^dnote_edit_text$'),
-            CallbackQueryHandler(view_note, pattern=r'^dnote_view_'),
-        ],
-        EDIT_GET_TITLE: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_save)],
-        EDIT_GET_TEXT: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_save)],
-    },
-    fallbacks=[
-
+    entry_points=[
+        MessageHandler(filters.Regex(r"^🗒️ یادداشت‌های روزانه$"), daily_notes_menu),
+        CallbackQueryHandler(daily_notes_menu_callback, pattern="^daily_notes_menu$"),
+        CallbackQueryHandler(start_add_note, pattern="^daily_note_add$"),
+        CallbackQueryHandler(start_edit_title, pattern=r"^daily_note_edit_title_.+$"),
+        CallbackQueryHandler(start_edit_body, pattern=r"^daily_note_edit_body_.+$"),
     ],
-    conversation_timeout=600,
+    states={
+        ADD_TITLE: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_title)],
+        ADD_BODY: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_body)],
+        EDIT_VALUE: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_value)],
+    },
+    fallbacks=[],
     per_user=True,
-    per_chat=True
+    per_chat=True,
 )
-# --- END OF FILE modules/reminder/actions/daily_note.py ---
+
+# Standalone callback handlers (outside conversation)
+standalone_handlers = [
+    CallbackQueryHandler(list_notes, pattern="^daily_note_list$"),
+    CallbackQueryHandler(view_note, pattern=r"^daily_note_view_.+$"),
+    CallbackQueryHandler(show_edit_options, pattern=r"^daily_note_edit_[^_]+$"),
+    CallbackQueryHandler(confirm_delete, pattern=r"^daily_note_delete_[^_]+$"),
+    CallbackQueryHandler(execute_delete, pattern=r"^daily_note_confirm_delete_.+$"),
+]

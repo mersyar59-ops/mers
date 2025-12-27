@@ -62,7 +62,12 @@
     "keyboard_nav_next": "➡️ بعدی",
     "keyboard_nav_guide": "💡 راهنما",
     "keyboard_nav_close": "❌ بستن",
-    "keyboard_nav_page": "صفحه {current_page}/{total_pages}"
+    "keyboard_nav_page": "صفحه {current_page}/{total_pages}",
+    "status_legend": "راهنمای وضعیت کاربران:\n\n🟢 آنلاین (در ۳ دقیقه اخیر)\n🟣 استفاده نشده (حجم مصرفی: صفر)\n⚪️ آفلاین (فعال یا On-Hold)\n🟡 هشدار (نزدیک به انقضا)\n🔴 منقضی / غیرفعال",
+    "on_hold_days": "On-Hold ({days} روز)",
+    "button_link_customer": "🔗 اتصال به مشتری",
+    "general_link_label": "▫️ **لینک کلی:**\n`{url}`\n\n",
+    "protocol_links_label": "▫️ **لینک‌های {protocol}:**\n"
   },
   
   "marzban_credentials": {

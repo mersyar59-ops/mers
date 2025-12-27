@@ -71,13 +71,17 @@ class JobScheduler:
                 id='auto_renew', replace_existing=True
             )
             LOGGER.info(f"Auto Renew: at {hour}:{minute - 5 if minute >= 5 else 59}")
-        # Cleanup Test - هر ساعت
+
+        # Cleanup Test - هر ۵ دقیقه
         self.scheduler.add_job(
-            self._run_cleanup_test, trigger='interval', hours=1,
+            self._run_cleanup_test, trigger='interval',
+            minutes=5,
             id='cleanup_test', replace_existing=True,
-            next_run_time=datetime.datetime.now() + datetime.timedelta(minutes=10)
+            next_run_time=datetime.datetime.now() + datetime.timedelta(minutes=2)
         )
-                # Auto Delete - همراه با Daily Report
+        LOGGER.info("Cleanup Test: every 5 minutes")
+
+        # Auto Delete - همراه با Daily Report
         if self.config.auto_delete.enabled:
             hour, minute = map(int, self.config.daily_job.default_time.split(':'))
             self.scheduler.add_job(

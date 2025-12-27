@@ -49,8 +49,6 @@ def _safe_timestamp_to_datetime(timestamp: int) -> Optional[datetime.datetime]:
     try:
         return datetime.datetime.fromtimestamp(timestamp)
     except (OSError, ValueError, OverflowError):
-        # OSError: Windows can't handle negative timestamps
-        # ValueError/OverflowError: timestamp out of range
         return None
 
 
@@ -64,7 +62,6 @@ def get_user_display_info(user: dict) -> tuple[str, str, bool, str, str]:
     used_traffic = user.get('used_traffic') or 0
     data_limit = user.get('data_limit') or 0
 
-    # Safe expire parsing (might be string from PasarGuard)
     expire_raw = user.get('expire')
     try:
         expire_timestamp = int(expire_raw) if expire_raw is not None else 0
@@ -90,16 +87,13 @@ def get_user_display_info(user: dict) -> tuple[str, str, bool, str, str]:
         except (ValueError, TypeError):
             pass
 
-    # Use safe timestamp conversion
     expire_dt = _safe_timestamp_to_datetime(expire_timestamp)
     
     if status != 'active' or (expire_dt and expire_dt < datetime.datetime.now()):
         prefix = translator.get("marzban.marzban_display.status_inactive")
         days_left_str = translator.get("marzban.marzban_display.expired")
     elif expire_timestamp < 0:
-        # Negative timestamp = On-Hold (Sanaei)
         prefix = translator.get("marzban.marzban_display.status_active")
-        # Convert negative ms to days for On-Hold duration
         on_hold_days = abs(expire_timestamp) // (1000 * 60 * 60 * 24)
         days_left_str = translator.get("marzban.marzban_display.days_left", days=on_hold_days) + " (On-Hold)"
     else:
@@ -128,7 +122,7 @@ def _get_status_emoji(user: dict) -> str:
     """Determines the correct status emoji for a user based on their state."""
     used_traffic = user.get('used_traffic') or 0
     if used_traffic == 0:
-        return "🟣"  # Unused user
+        return "🟣"
 
     online_at = user.get('online_at')
     if online_at:
@@ -137,28 +131,25 @@ def _get_status_emoji(user: dict) -> str:
                 online_at, "%Y-%m-%dT%H:%M:%S"
             ).replace(tzinfo=datetime.timezone.utc)
             if (datetime.datetime.now(datetime.timezone.utc) - online_at_dt).total_seconds() < 180:
-                return "🟢"  # Online user
+                return "🟢"
         except (ValueError, TypeError):
             pass
 
     status = user.get('status', 'disabled')
 
-    # Safe expire parsing
     expire_raw = user.get('expire')
     try:
         expire_timestamp = int(expire_raw) if expire_raw is not None else 0
     except (TypeError, ValueError):
         expire_timestamp = 0
 
-    # Use safe timestamp conversion
     expire_dt = _safe_timestamp_to_datetime(expire_timestamp)
     
     if status != 'active' or (expire_dt and expire_dt < datetime.datetime.now()):
-        return "🔴"  # Expired/Disabled user
+        return "🔴"
 
-    # Negative timestamp = On-Hold, treat as active
     if expire_timestamp < 0:
-        return "⚪️"  # On-Hold user (active but not started)
+        return "⚪️"
 
     is_warning = False
 
@@ -174,9 +165,9 @@ def _get_status_emoji(user: dict) -> str:
             is_warning = True
 
     if is_warning:
-        return "🟡"  # Warning user
+        return "🟡"
 
-    return "⚪️"  # Offline but active user
+    return "⚪️"
 
 
 def build_users_keyboard(users: list, current_page: int, total_pages: int, list_type: str) -> InlineKeyboardMarkup:
@@ -237,14 +228,7 @@ def build_users_keyboard(users: list, current_page: int, total_pages: int, list_
 
 async def show_status_legend(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    legend_text = (
-        "راهنمای وضعیت کاربران:\n\n"
-        "🟢 آنلاین (در ۳ دقیقه اخیر)\n"
-        "🟣 استفاده نشده (حجم مصرفی: صفر)\n"
-        "⚪️ آفلاین (فعال یا On-Hold)\n"
-        "🟡 هشدار (نزدیک به انقضا)\n"
-        "🔴 منقضی / غیرفعال"
-    )
+    legend_text = _("marzban.marzban_display.status_legend")
     await query.answer(text=legend_text, show_alert=True)
 
 
@@ -495,20 +479,17 @@ async def show_user_details_panel(
 
     expire_str = translator.get("marzban.marzban_display.unlimited")
 
-    # Safe expire parsing
     expire_raw = user_info.get('expire')
     try:
         expire_ts = int(expire_raw) if expire_raw is not None else 0
     except (TypeError, ValueError):
         expire_ts = 0
 
-    # Use safe timestamp conversion
     expire_dt = _safe_timestamp_to_datetime(expire_ts)
     
     if expire_ts < 0:
-        # Negative timestamp = On-Hold (Sanaei)
         on_hold_days = abs(expire_ts) // (1000 * 60 * 60 * 24)
-        expire_str = f"On-Hold ({on_hold_days} روز)"
+        expire_str = _("marzban.marzban_display.on_hold_days", days=on_hold_days)
     elif expire_dt:
         if expire_dt > datetime.datetime.now():
             jalali_date = jdatetime.datetime.fromgregorian(datetime=expire_dt)
@@ -519,7 +500,6 @@ async def show_user_details_panel(
             expire_str = translator.get("marzban.marzban_display.expired")
 
     message_text = ""
-        # Get linked Telegram user ID
     linked_telegram_id = await crud_link.get_telegram_id_by_marzban_username(username)
     telegram_id_str = f"`{linked_telegram_id}`" if linked_telegram_id else translator.get("marzban.marzban_display.no_linked_user")
 
@@ -580,7 +560,10 @@ async def show_user_details_panel(
             ),
         ],
         [
-            InlineKeyboardButton("🔗 اتصال به مشتری", callback_data=f"link_customer_{username}"),
+            InlineKeyboardButton(
+                _("marzban.marzban_display.button_link_customer"),
+                callback_data=f"link_customer_{username}"
+            ),
             InlineKeyboardButton(
                 translator.get("marzban.marzban_display.button_subscription_link"),
                 callback_data=f"sub_link_{username}"
@@ -724,13 +707,13 @@ def format_subscription_links(user_data: dict) -> str:
     links_text = ""
     subscription_url = user_data.get('subscription_url')
     if subscription_url:
-        links_text += f"▫️ **لینک کلی:**\n`{subscription_url}`\n\n"
+        links_text += _("marzban.marzban_display.general_link_label", url=subscription_url)
 
     inbounds = user_data.get('inbounds', {})
     if inbounds:
         for protocol, link_list in inbounds.items():
             if link_list:
-                links_text += f"▫️ **لینکهای {protocol.upper()}:**\n"
+                links_text += _("marzban.marzban_display.protocol_links_label", protocol=protocol.upper())
                 for link in link_list:
                     links_text += f"`{link}`\n"
                 links_text += "\n"
@@ -755,7 +738,6 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         )
         return
 
-    # Only use selected panel
     panel_id = context.user_data.get('selected_panel_id')
     if not panel_id:
         await query.edit_message_text(
@@ -789,7 +771,6 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         )
         return
 
-    # If only path (like /sub/...) add panel domain
     if subscription_url.startswith("/") and not subscription_url.startswith("http"):
         base = panel.api_url.rstrip("/")
         subscription_url = f"{base}{subscription_url}"
