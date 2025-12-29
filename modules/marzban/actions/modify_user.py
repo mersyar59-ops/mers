@@ -172,6 +172,21 @@ async def do_add_days(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         normalized_username = normalize_username(username)
         customer_id = await crud_marzban_link.get_telegram_id_by_marzban_username(normalized_username)
         if customer_id:
+            # پاک کردن هشدارهای زمان بعد از افزودن روز
+            try:
+                from database.crud import user_alert as crud_alert
+                from database.models.user_alert import AlertType
+                link = await crud_marzban_link.get_link_with_panel_by_username(normalized_username)
+                if link:
+                    await crud_alert.clear_user_alerts(
+                        telegram_id=customer_id,
+                        panel_username=normalized_username,
+                        panel_id=link.panel_id,
+                        alert_types=[AlertType.TIME_LOW, AlertType.TIME_CRITICAL, AlertType.TIME_EXPIRED]
+                    )
+            except Exception as e:
+                LOGGER.warning(f"Failed to clear time alerts for {username}: {e}")
+            
             try:
                 notification_text = _("marzban_modify_user.customer_add_days_notification", days=days_to_add)
                 await context.bot.send_message(chat_id=customer_id, text=notification_text)
@@ -222,6 +237,21 @@ async def do_add_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         normalized_username = normalize_username(username)
         customer_id = await crud_marzban_link.get_telegram_id_by_marzban_username(normalized_username)
         if customer_id:
+            # پاک کردن هشدارهای حجم بعد از افزودن حجم
+            try:
+                from database.crud import user_alert as crud_alert
+                from database.models.user_alert import AlertType
+                link = await crud_marzban_link.get_link_with_panel_by_username(normalized_username)
+                if link:
+                    await crud_alert.clear_user_alerts(
+                        telegram_id=customer_id,
+                        panel_username=normalized_username,
+                        panel_id=link.panel_id,
+                        alert_types=[AlertType.VOLUME_LOW, AlertType.VOLUME_CRITICAL, AlertType.VOLUME_FINISHED]
+                    )
+            except Exception as e:
+                LOGGER.warning(f"Failed to clear volume alerts for {username}: {e}")
+            
             try:
                 notification_text = _("marzban_modify_user.customer_add_data_notification", gb=gb_to_add)
                 await context.bot.send_message(chat_id=customer_id, text=notification_text)
@@ -393,6 +423,19 @@ async def renew_user_smart(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     customer_id = await crud_marzban_link.get_telegram_id_by_marzban_username(normalized_username_str)
     customer_notified = False
     if customer_id:
+        # پاک کردن هشدارهای قبلی بعد از تمدید
+        try:
+            from database.crud import user_alert as crud_alert
+            link = await crud_marzban_link.get_link_with_panel_by_username(normalized_username_str)
+            if link:
+                await crud_alert.clear_user_alerts(
+                    telegram_id=customer_id,
+                    panel_username=normalized_username_str,
+                    panel_id=link.panel_id
+                )
+        except Exception as e:
+            LOGGER.warning(f"Failed to clear alerts for {username}: {e}")
+        
         try:
             customer_message = _(
                 "marzban_modify_user.customer_renew_notification",

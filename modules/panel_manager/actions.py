@@ -1,4 +1,4 @@
-# FILE: modules/panel_manager/actions.py (FINAL VERSION WITH CORRECT TRANSLATOR METHOD)
+# FILE: modules/panel_manager/actions.py
 
 import logging
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
@@ -6,7 +6,6 @@ from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 import html
 from database.models.panel_credential import PanelType
-# ✨ FIX: Import the translator object itself
 from shared.translator import translator
 from database.crud import panel_credential as crud_panel
 from database.crud import marzban_link as crud_marzban_link
@@ -19,15 +18,15 @@ from shared.callbacks import cancel_and_remove_message
 
 LOGGER = logging.getLogger(__name__)
 
-# States for conversations remain the same
+# States for conversations
 MANAGE_PANEL_MENU = 100
 SET_SUB_DOMAIN = 201
+SET_SUB_PORT = 200
 SELECT_PANEL_TYPE, GET_PANEL_NAME, GET_API_URL, GET_USERNAME, GET_PASSWORD = range(5)
+
 
 async def show_panel_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Displays the dynamic panel list ReplyKeyboard and enters the conversation."""
-    from shared.translator import translator
-    
     await update.message.reply_text(
         translator.get("panel_manager.list.title_select_reply"),
         reply_markup=await get_panel_management_keyboard()
@@ -37,6 +36,7 @@ async def show_panel_management_menu(update: Update, context: ContextTypes.DEFAU
 
 # --- Add Panel Conversation ---
 async def start_add_panel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Starts the add panel conversation."""
     context.user_data['new_panel'] = {}
     await update.message.reply_text(
         translator.get("panel_manager.add.prompt_type"),
@@ -44,7 +44,9 @@ async def start_add_panel_conv(update: Update, context: ContextTypes.DEFAULT_TYP
     )
     return SELECT_PANEL_TYPE
 
+
 async def select_panel_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handles panel type selection callback."""
     query = update.callback_query
     await query.answer()
     panel_type_str = query.data.replace("add_panel_type_", "")
@@ -65,11 +67,11 @@ async def select_panel_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     return GET_PANEL_NAME
 
 
-
 async def get_panel_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Gets panel name from user input."""
     text = update.message.text.strip()
 
-    # اگر کاربر دکمه «بازگشت به منوی اصلی» را زد، مکالمه را لغو کن
+    # Check if user clicked back button
     if text == translator.get("keyboards.general.back_to_main_menu"):
         return await cancel_add_panel(update, context)
 
@@ -88,11 +90,13 @@ async def get_panel_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     await update.message.reply_text(
         translator.get(prompt_key),
-        reply_markup=get_back_to_main_menu_keyboard(),   # 👈 کیبورد بزرگ با دکمه بازگشت
+        reply_markup=get_back_to_main_menu_keyboard(),
     )
     return GET_API_URL
 
+
 async def get_api_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Gets API URL from user input."""
     text = update.message.text.strip()
 
     if text == translator.get("keyboards.general.back_to_main_menu"):
@@ -108,7 +112,10 @@ async def get_api_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         reply_markup=get_back_to_main_menu_keyboard(),
     )
     return GET_USERNAME
+
+
 async def get_username(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Gets username from user input."""
     text = update.message.text.strip()
 
     if text == translator.get("keyboards.general.back_to_main_menu"):
@@ -122,19 +129,21 @@ async def get_username(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     )
     return GET_PASSWORD
 
+
 async def get_password_and_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Gets password and saves the new panel."""
     text = update.message.text.strip()
 
     if text == translator.get("keyboards.general.back_to_main_menu"):
         return await cancel_add_panel(update, context)
 
-    # ✅ حتماً نوع پنل را چک کن
+    # Check panel type
     panel_data = context.user_data.get("new_panel", {})
     panel_type = panel_data.get("panel_type")
     if not panel_type:
         LOGGER.error(f"get_password_and_save: panel_type is missing in user_data: {panel_data}")
         await update.message.reply_text(
-            "❌ خطا در افزودن پنل: نوع پنل مشخص نشده. لطفاً دوباره تلاش کنید.",
+            translator.get("panel_manager.add.panel_type_missing"),
             reply_markup=await get_panel_management_keyboard(),
         )
         context.user_data.clear()
@@ -163,8 +172,8 @@ async def get_password_and_save(update: Update, context: ContextTypes.DEFAULT_TY
     return ConversationHandler.END
 
 
-
 async def cancel_add_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Cancels the add panel conversation."""
     context.user_data.clear()
     if update.callback_query:
         await update.callback_query.answer()
@@ -174,10 +183,9 @@ async def cancel_add_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handles a click on a panel name by querying the DB and shows the inline management menu."""
-    from shared.translator import translator
     panel_name = update.message.text
     
-    # ✨ FIX: Query the database directly instead of relying on user_data
+    # Query the database directly
     panel = await crud_panel.get_panel_by_name(panel_name)
     
     if not panel:
@@ -186,12 +194,13 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
         
     panel_id = panel.id
     
-    # --- The rest of the function remains the same ---
+    # Test panel status
     test_status_emoji = "✅" if panel.is_test_panel else "❌"
     test_status_text = f'{test_status_emoji} ' + translator.get("keyboards.single_panel_management.test_panel_status")
-    # ✅ وضعیت نمایش به کاربران
+    
+    # Visibility status
     visibility_emoji = "✅" if panel.is_visible else "❌"
-    visibility_text = f'{visibility_emoji} وضعیت نمایش'
+    visibility_text = f'{visibility_emoji} {translator.get("panel_manager.buttons.visibility_status")}'
 
     keyboard = [
         [
@@ -228,23 +237,33 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
     if panel.panel_type in (PanelType.ALIREZA, PanelType.SANAEI):
         keyboard.insert(
             3,
-            [InlineKeyboardButton("⚙️ تنظیم پورت ساب", callback_data=f"set_sub_port_{panel_id}")]
+            [InlineKeyboardButton(
+                translator.get("panel_manager.buttons.set_sub_port"),
+                callback_data=f"set_sub_port_{panel_id}"
+            )]
         )
 
     # MARZBAN / PASARGUARD → subscription settings
     elif panel.panel_type in (PanelType.MARZBAN, PanelType.PASARGUARD):
         keyboard.insert(
             3,
-            [InlineKeyboardButton("⚙️ تنظیم ساب", callback_data=f"set_subscription_{panel_id}")]
+            [InlineKeyboardButton(
+                translator.get("panel_manager.buttons.set_subscription"),
+                callback_data=f"set_subscription_{panel_id}"
+            )]
         )
 
-
-    
     message_text = translator.get("panel_manager.single.menu_title_inline", name=html.escape(panel_name))
     
-    await update.message.reply_text(message_text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
+    await update.message.reply_text(
+        message_text,
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
 
 async def check_panel_connection(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Checks connection to the selected panel."""
     query = update.callback_query
     await query.answer(translator.get("panel_manager.status.checking"), show_alert=False)
 
@@ -263,11 +282,11 @@ async def check_panel_connection(update: Update, context: ContextTypes.DEFAULT_T
         'api_url': panel.api_url,
         'username': panel.username,
         'password': panel.password,
-        'sub_port': panel.sub_port,      # ✅ اضافه شد
-        'sub_path': panel.sub_path,      # ✅ اضافه شد
+        'sub_port': panel.sub_port,
+        'sub_path': panel.sub_path,
     }
 
-    # ✅ تبدیل به string برای مقایسه یکپارچه
+    # Convert to string for consistent comparison
     ptype = panel.panel_type if isinstance(panel.panel_type, str) else panel.panel_type.value
     ptype = ptype.upper()
 
@@ -279,7 +298,7 @@ async def check_panel_connection(update: Update, context: ContextTypes.DEFAULT_T
             token = await api._get_token()
             is_connected = token is not None
         
-        elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:  # ✅ اصلاح شد
+        elif ptype in ["XUI", "X-UI", "ALIREZA", "SANAEI"]:
             from core.panel_api.xui import XUIPanel
             api = XUIPanel(credentials)
             is_connected = await api._login()
@@ -307,7 +326,9 @@ async def check_panel_connection(update: Update, context: ContextTypes.DEFAULT_T
 
     await query.message.reply_text(message_text)
 
+
 async def confirm_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Shows delete confirmation dialog."""
     query = update.callback_query
     await query.answer()
     
@@ -325,22 +346,36 @@ async def confirm_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYP
     links_count = await crud_marzban_link.count_links_for_panel(panel_to_delete_id)
 
     if links_count > 0:
-        text = translator.get("panel_manager.delete.confirm_with_users", 
-                              name=html.escape(panel_to_delete.name), 
-                              count=links_count)
+        text = translator.get(
+            "panel_manager.delete.confirm_with_users", 
+            name=html.escape(panel_to_delete.name), 
+            count=links_count
+        )
     else:
-        text = translator.get("panel_manager.delete.confirm_no_users", 
-                              name=html.escape(panel_to_delete.name))
+        text = translator.get(
+            "panel_manager.delete.confirm_no_users", 
+            name=html.escape(panel_to_delete.name)
+        )
     
     keyboard = [
-        [InlineKeyboardButton(translator.get("panel_manager.delete.button_yes"), 
-                              callback_data=f"do_delete_panel_{panel_to_delete_id}")],
-        [InlineKeyboardButton(translator.get("panel_manager.delete.button_cancel"), 
-                              callback_data="cancel_generic")]
+        [InlineKeyboardButton(
+            translator.get("panel_manager.delete.button_yes"), 
+            callback_data=f"do_delete_panel_{panel_to_delete_id}"
+        )],
+        [InlineKeyboardButton(
+            translator.get("panel_manager.delete.button_cancel"), 
+            callback_data="cancel_generic"
+        )]
     ]
-    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
-# --- Delete Panel Flow ---
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
+
 async def do_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Executes panel deletion."""
     query = update.callback_query
     await query.answer()
     
@@ -354,7 +389,7 @@ async def do_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     panel_name = panel.name
     
     try:
-        # ✅ اول لینک‌های کاربران را پاک کن
+        # First delete user links
         from database.engine import get_session
         from database.models.marzban_link import MarzbanTelegramLink
         from sqlalchemy import delete
@@ -364,30 +399,37 @@ async def do_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await session.execute(stmt)
             await session.commit()
         
-        # ✅ بعد پنل را حذف کن
+        # Then delete the panel
         deleted = await crud_panel.delete_panel(panel_id)
         
         if deleted:
-            final_text = translator.get("panel_manager.delete.success_final", name=html.escape(panel_name))
+            final_text = translator.get(
+                "panel_manager.delete.success_final",
+                name=html.escape(panel_name)
+            )
             await query.edit_message_text(final_text, parse_mode=ParseMode.HTML)
         else:
-            await query.edit_message_text(translator.get("panel_manager.delete.fail"), parse_mode=ParseMode.HTML)
+            await query.edit_message_text(
+                translator.get("panel_manager.delete.fail"),
+                parse_mode=ParseMode.HTML
+            )
             
     except Exception as e:
         LOGGER.error(f"Error deleting panel {panel_id}: {e}", exc_info=True)
-        await query.edit_message_text(f"❌ خطا در حذف پنل: {e}")
+        await query.edit_message_text(
+            translator.get("panel_manager.errors.delete_failed", error=str(e))
+        )
 
-# --- ADD THIS NEW FUNCTION to the end of modules/panel_manager/actions.py ---
+
 async def toggle_test_panel_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handles the callback to toggle the is_test_panel status."""
-    from shared.translator import translator
     query = update.callback_query
     await query.answer()
 
     try:
         panel_id = int(query.data.split('_')[-1])
     except (ValueError, IndexError):
-        await query.edit_message_text(translator.get("errors.invalid_callback_data"))
+        await query.edit_message_text(translator.get("panel_manager.errors.invalid_callback_data"))
         return
 
     new_status = await crud_panel.toggle_test_panel_status(panel_id)
@@ -396,11 +438,9 @@ async def toggle_test_panel_status(update: Update, context: ContextTypes.DEFAULT
         await query.answer(translator.get("panel_manager.errors.toggle_failed"), show_alert=True)
         return
 
-    # After toggling, we need to rebuild and show the same menu again with the updated status
-    # We can do this by calling the select_panel_from_reply function again with a mock update
+    # Rebuild and show the same menu with updated status
     panel = await crud_panel.get_panel_by_id(panel_id)
     if panel:
-        # Create a mock update object to re-trigger the menu display
         class MockMessage:
             def __init__(self, text):
                 self.text = text
@@ -409,6 +449,8 @@ async def toggle_test_panel_status(update: Update, context: ContextTypes.DEFAULT
         
         mock_update = type('obj', (object,), {'message': MockMessage(panel.name)})()
         await select_panel_from_reply(mock_update, context)
+
+
 async def prompt_set_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Prompts admin to enter sub port."""
     query = update.callback_query
@@ -423,16 +465,14 @@ async def prompt_set_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE
     
     context.user_data['setting_sub_port_panel_id'] = panel_id
     
-    current_port = getattr(panel, 'sub_port', None) or "تنظیم نشده"
+    current_port = getattr(panel, 'sub_port', None) or translator.get("panel_manager.sub_port.not_set")
     
     await query.edit_message_text(
-        f"⚙️ *تنظیم پورت ساب برای پنل {panel.name}*\n\n"
-        f"🔹 پورت فعلی: `{current_port}`\n\n"
-        "لطفاً پورت ساب را وارد کنید (مثلاً: `2096`):",
+        translator.get("panel_manager.sub_port.prompt", name=panel.name, current=current_port),
         parse_mode=ParseMode.MARKDOWN
     )
     
-    return 200  # SET_SUB_PORT state
+    return SET_SUB_PORT
 
 
 async def save_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -440,7 +480,7 @@ async def save_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     panel_id = context.user_data.get('setting_sub_port_panel_id')
     
     if not panel_id:
-        await update.message.reply_text("❌ خطا: پنل مشخص نشده.")
+        await update.message.reply_text(translator.get("panel_manager.errors.panel_not_specified"))
         return ConversationHandler.END
     
     try:
@@ -448,10 +488,10 @@ async def save_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         if sub_port < 1 or sub_port > 65535:
             raise ValueError
     except ValueError:
-        await update.message.reply_text("❌ لطفاً یک عدد معتبر بین 1 تا 65535 وارد کنید.")
-        return 200
+        await update.message.reply_text(translator.get("panel_manager.sub_port.invalid"))
+        return SET_SUB_PORT
     
-    # ذخیره در دیتابیس
+    # Save to database
     from database.engine import get_session
     from sqlalchemy import update as sql_update
     from database.models.panel_credential import PanelCredential
@@ -465,7 +505,7 @@ async def save_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         await session.commit()
     
     await update.message.reply_text(
-        f"✅ پورت ساب با موفقیت به `{sub_port}` تغییر کرد!",
+        translator.get("panel_manager.sub_port.success", port=sub_port),
         reply_markup=await get_panel_management_keyboard(),
         parse_mode=ParseMode.MARKDOWN
     )
@@ -473,26 +513,25 @@ async def save_sub_port(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     context.user_data.clear()
     return ConversationHandler.END
 
-# --- اضافه کن به انتهای فایل ---
 
 async def toggle_panel_visibility(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تغییر وضعیت نمایش پنل به کاربران."""
+    """Toggles panel visibility status for users."""
     query = update.callback_query
     await query.answer()
 
     try:
         panel_id = int(query.data.split('_')[-1])
     except (ValueError, IndexError):
-        await query.answer("❌ خطای داده", show_alert=True)
+        await query.answer(translator.get("panel_manager.errors.invalid_callback_data"), show_alert=True)
         return
 
     new_status = await crud_panel.toggle_visibility(panel_id)
 
     if new_status is None:
-        await query.answer("❌ خطا در تغییر وضعیت", show_alert=True)
+        await query.answer(translator.get("panel_manager.errors.toggle_failed"), show_alert=True)
         return
 
-    # بازسازی منو با وضعیت جدید
+    # Rebuild menu with new status
     panel = await crud_panel.get_panel_by_id(panel_id)
     if panel:
         class MockMessage:
@@ -506,6 +545,7 @@ async def toggle_panel_visibility(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def prompt_set_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Prompts admin to enter subscription domain."""
     query = update.callback_query
     await query.answer()
 
@@ -516,33 +556,30 @@ async def prompt_set_subscription(update: Update, context: ContextTypes.DEFAULT_
         return ConversationHandler.END
 
     context.user_data['setting_sub_domain_panel_id'] = panel_id
-    current = getattr(panel, 'sub_domain', None) or "تنظیم نشده"
+    current = getattr(panel, 'sub_domain', None) or translator.get("panel_manager.sub_port.not_set")
 
     await query.edit_message_text(
-        f"⚙️ تنظیم ساب برای پنل {panel.name}\n\n"
-        f"🔹 آدرس فعلی: `{current}`\n\n"
-        "لطفاً آدرس ساب را وارد کنید (مثلاً: `sub.example.com`):",
+        translator.get("panel_manager.sub_domain.prompt", name=panel.name, current=current),
         parse_mode=ParseMode.MARKDOWN
     )
     return SET_SUB_DOMAIN
 
 
 async def save_sub_domain(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Saves the subscription domain."""
     panel_id = context.user_data.get('setting_sub_domain_panel_id')
     if not panel_id:
-        await update.message.reply_text("❌ خطا: پنل مشخص نشده.")
+        await update.message.reply_text(translator.get("panel_manager.errors.panel_not_specified"))
         return ConversationHandler.END
 
     sub_domain = update.message.text.strip()
     
-    # ✅ FIX: Check if user clicked back button
+    # Check if user clicked back button
     back_buttons = [
         translator.get("keyboards.panel_management.back_to_settings"),
         translator.get("keyboards.general.back_to_main_menu"),
-        "بازگشت",
-        "🔙"
     ]
-    if any(btn in sub_domain for btn in back_buttons):
+    if any(btn in sub_domain for btn in back_buttons if btn):
         context.user_data.clear()
         await update.message.reply_text(
             translator.get("general.operation_cancelled"),
@@ -551,7 +588,7 @@ async def save_sub_domain(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return ConversationHandler.END
     
     if not sub_domain:
-        await update.message.reply_text("❌ آدرس معتبر وارد کنید.")
+        await update.message.reply_text(translator.get("panel_manager.sub_domain.invalid"))
         return SET_SUB_DOMAIN
 
     from database.engine import get_session
@@ -567,7 +604,7 @@ async def save_sub_domain(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await session.commit()
 
     await update.message.reply_text(
-        f"✅ ساب با موفقیت ذخیره شد:\n`{sub_domain}`",
+        translator.get("panel_manager.sub_domain.success", domain=sub_domain),
         reply_markup=await get_panel_management_keyboard(),
         parse_mode=ParseMode.MARKDOWN
     )

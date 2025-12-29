@@ -1,11 +1,10 @@
-# --- START: modules/marzban/actions/template.py ---
+# FILE: modules/marzban/actions/template.py
 
 import logging
 import html
-from telegram import Update
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
-from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 
 from database.crud import panel_credential as crud_panel
 from database.models.panel_credential import PanelType
@@ -14,13 +13,13 @@ from database.crud import template_config as crud_template
 from .data_manager import normalize_username
 from shared.keyboards import get_panel_management_keyboard
 from shared.panel_utils import get_user_data_from_panels as get_user_data
+from shared.translator import _, translator
 
 LOGGER = logging.getLogger(__name__)
 
-async def set_template_user_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from shared.translator import _
-    from shared.translator import translator
 
+async def set_template_user_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Start template user configuration for a panel."""
     query = update.callback_query
     await query.answer()
 
@@ -43,17 +42,17 @@ async def set_template_user_start(update: Update, context: ContextTypes.DEFAULT_
     
     safe_panel_name = html.escape(panel.name)
 
-    # ✅ برای پنل‌های X-UI، Inbound ID بخواه
+    # For X-UI panels, ask for Inbound ID
     if panel.panel_type in (PanelType.ALIREZA, PanelType.SANAEI):
         current_inbound = template_config_obj.xui_inbound_id if template_config_obj else None
         current_display = str(current_inbound) if current_inbound else _("marzban_template.not_set")
         
-        message = f"⚙️ *تنظیم Inbound برای پنل {safe_panel_name}*\n\n"
-        message += "📌 برای پنل‌های X-UI باید شماره Inbound ID را وارد کنید.\n\n"
-        message += f"🔹 Inbound فعلی: `{current_display}`\n\n"
-        message += "لطفاً شماره Inbound ID را وارد کنید (مثلاً: `1`):"
+        message = _("marzban_template.xui_inbound_title", panel_name=safe_panel_name)
+        message += _("marzban_template.xui_inbound_description")
+        message += _("marzban_template.xui_inbound_current", current=current_display)
+        message += _("marzban_template.xui_inbound_prompt")
     else:
-        # برای مرزبان و پاسارگاد، کاربر الگو بخواه
+        # For Marzban and PasarGuard, ask for template user
         current_template = template_config_obj.template_username if template_config_obj else _("marzban_template.not_set")
         
         message = _("marzban_template.title_for_panel", panel_name=f"*{safe_panel_name}*")
@@ -84,7 +83,7 @@ async def set_template_user_start(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def set_template_user_process(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from shared.translator import _, translator
+    """Process template user input."""
     from modules.panel_manager.actions import show_panel_management_menu
 
     panel_id = context.user_data.get('template_panel_id')
@@ -99,7 +98,7 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
     back_text = translator.get("keyboards.panel_management.back_to_settings")
 
     if user_input == back_text:
-        await update.message.reply_text("🔙 بازگشت به منوی مدیریت پنل.")
+        await update.message.reply_text(_("marzban_template.back_to_panel_menu"))
         await show_panel_management_menu(update, context)
         context.user_data.clear()
         return ConversationHandler.END
@@ -107,25 +106,28 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
     panel = await crud_panel.get_panel_by_id(panel_id)
     safe_panel_name = html.escape(panel_name)
 
-    # ✅ برای پنل‌های X-UI، مستقیماً Inbound ID را ذخیره کن
+    # For X-UI panels, directly save Inbound ID
     if panel_type in (PanelType.ALIREZA, PanelType.SANAEI):
         try:
             xui_inbound_id = int(user_input)
         except ValueError:
-            await update.message.reply_text("❌ لطفاً یک عدد صحیح وارد کنید (مثلاً: `1`)", parse_mode=ParseMode.MARKDOWN)
+            await update.message.reply_text(
+                _("marzban_template.xui_inbound_invalid"),
+                parse_mode=ParseMode.MARKDOWN
+            )
             return SET_TEMPLATE_USER_PROMPT
 
         template_config_data = {
-            "template_username": f"inbound_{xui_inbound_id}",  # نام نمادین
+            "template_username": f"inbound_{xui_inbound_id}",
             "xui_inbound_id": xui_inbound_id
         }
 
         LOGGER.info(f"[Template] Saving X-UI inbound config for panel {panel_id}: {template_config_data}")
         await crud_template.save_template_config(panel_id, template_config_data)
 
-        confirmation_message = f"✅ *تنظیمات پنل {safe_panel_name} ذخیره شد!*\n\n"
-        confirmation_message += f"📥 Inbound ID: `{xui_inbound_id}`\n\n"
-        confirmation_message += "از این پس کاربران جدید با این Inbound ساخته می‌شوند."
+        confirmation_message = _("marzban_template.xui_inbound_saved_title", panel_name=safe_panel_name)
+        confirmation_message += _("marzban_template.xui_inbound_saved_id", inbound_id=xui_inbound_id)
+        confirmation_message += _("marzban_template.xui_inbound_saved_footer")
 
         await update.message.reply_text(
             confirmation_message,
@@ -136,13 +138,19 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
         context.user_data.clear()
         return ConversationHandler.END
 
-    # --- برای مرزبان و پاسارگاد ---
+    # For Marzban and PasarGuard
     username = normalize_username(user_input)
-    await update.message.reply_text(_("marzban_template.checking_user", username=f"`{username}`"), parse_mode=ParseMode.MARKDOWN)
+    await update.message.reply_text(
+        _("marzban_template.checking_user", username=f"`{username}`"),
+        parse_mode=ParseMode.MARKDOWN
+    )
 
     user_data = await get_user_data(username, panel_id)
     if not user_data:
-        await update.message.reply_text(_("marzban_template.user_not_found", username=f"`{username}`"), parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text(
+            _("marzban_template.user_not_found", username=f"`{username}`"),
+            parse_mode=ParseMode.MARKDOWN
+        )
         return SET_TEMPLATE_USER_PROMPT
 
     if panel_type == PanelType.MARZBAN:
@@ -164,7 +172,10 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
                 "group_ids": group_ids
             }
         else:
-            await update.message.reply_text(_("marzban_template.validation_error", username=f"`{username}`"), parse_mode=ParseMode.MARKDOWN)
+            await update.message.reply_text(
+                _("marzban_template.validation_error", username=f"`{username}`"),
+                parse_mode=ParseMode.MARKDOWN
+            )
             return SET_TEMPLATE_USER_PROMPT
 
     elif panel_type == PanelType.PASARGUARD:
@@ -172,7 +183,10 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
         group_ids = user_data.get("group_ids")
         
         if not proxy_settings or not group_ids:
-            await update.message.reply_text(_("marzban_template.validation_error", username=f"`{username}`"), parse_mode=ParseMode.MARKDOWN)
+            await update.message.reply_text(
+                _("marzban_template.validation_error", username=f"`{username}`"),
+                parse_mode=ParseMode.MARKDOWN
+            )
             return SET_TEMPLATE_USER_PROMPT
         
         template_config_data = {
@@ -182,7 +196,7 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
         }
 
     else:
-        await update.message.reply_text("❌ نوع پنل پشتیبانی نمی‌شود.")
+        await update.message.reply_text(_("marzban_template.unsupported_panel_type"))
         return ConversationHandler.END
 
     LOGGER.info(f"[Template] Saving new template config for panel {panel_id}: {template_config_data}")
@@ -213,5 +227,3 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
 
     context.user_data.clear()
     return ConversationHandler.END
-
-# --- END ---

@@ -136,9 +136,21 @@ class AutoRenewTask(BaseJob):
 
         # تمدید در پنل
         success = await self._renew_in_panel(api, username, duration, data_limit_gb)
-        
+
         if not success:
             return 'error'
+
+        # پاک کردن هشدارهای قبلی بعد از تمدید خودکار
+        try:
+            from database.crud import user_alert as crud_alert
+            await crud_alert.clear_user_alerts(
+                telegram_id=telegram_id,
+                panel_username=username,
+                panel_id=panel_id
+            )
+            self.logger.info(f"Cleared alerts for {username} after auto-renew")
+        except Exception as e:
+            self.logger.warning(f"Failed to clear alerts for {username}: {e}")
 
         # کسر از کیف پول
         await crud_user.decrease_wallet_balance(telegram_id, price)
@@ -170,29 +182,53 @@ class AutoRenewTask(BaseJob):
         """تمدید کاربر در پنل"""
         
         try:
-            # محاسبه تاریخ جدید انقضا
+            # ۱. اول ریست ترافیک
+            try:
+                success, msg = await api.reset_user_traffic(username)
+                if success:
+                    self.logger.info(f"Traffic reset for {username}")
+                else:
+                    self.logger.warning(f"Failed to reset traffic for {username}: {msg}")
+                    # اگه ریست نشد، دستی صفر کن
+                    await api.modify_user(username, {'used_traffic': 0})
+            except Exception as e:
+                self.logger.warning(f"Exception resetting traffic for {username}: {e}")
+            
+            # ۲. محاسبه تاریخ جدید انقضا
             new_expire = datetime.datetime.now() + datetime.timedelta(days=duration)
             new_expire_ts = int(new_expire.timestamp())
             
-            # محاسبه حجم به بایت
+            # ۳. محاسبه حجم به بایت
             data_limit_bytes = int(data_limit_gb * 1024 * 1024 * 1024) if data_limit_gb > 0 else 0
             
-            # آپدیت کاربر در پنل
+            # ۴. آپدیت کاربر در پنل
             update_data = {
                 'expire': new_expire_ts,
                 'status': 'active'
             }
             
-            # اگر حجمی است، ریست کردن مصرف
             if data_limit_bytes > 0:
-                update_data['used_traffic'] = 0
+                update_data['data_limit'] = data_limit_bytes
             
             result = await api.modify_user(username, update_data)
             return result is not None
-            
+
         except Exception as e:
             self.logger.error(f"Failed to renew {username} in panel: {e}")
             return False
+
+    async def _clear_alerts_after_renew(self, telegram_id: int, username: str, panel_id: int):
+        """پاک کردن هشدارهای قبلی بعد از تمدید خودکار"""
+        try:
+            from database.crud import user_alert as crud_alert
+            await crud_alert.clear_user_alerts(
+                telegram_id=telegram_id,
+                panel_username=username,
+                panel_id=panel_id
+            )
+            self.logger.info(f"Cleared alerts for {username} after auto-renew")
+        except Exception as e:
+            self.logger.warning(f"Failed to clear alerts for {username}: {e}")
 
     async def _notify_success(self, telegram_id: int, username: str, duration: int, price: int, new_balance: int):
         """ارسال پیام موفقیت به کاربر"""

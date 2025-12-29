@@ -29,6 +29,7 @@ from typing import Optional
 from shared.translator import _
 from shared.log_channel import send_log
 from database.models.pending_invoice import PendingInvoice
+from database.crud import user_alert as crud_alert
 
 LOGGER = logging.getLogger(__name__)
 
@@ -65,7 +66,20 @@ async def _approve_manual_invoice(context: ContextTypes.DEFAULT_TYPE, invoice: P
     LOGGER.info(f"Subscription details for '{username}' saved/updated from manual invoice #{invoice_id}.")
 
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
-    
+
+    # پاک کردن هشدارهای قبلی
+    try:
+        link = await crud_marzban_link.get_link_with_panel_by_username(username)
+        if link:
+            await crud_alert.clear_user_alerts(
+                telegram_id=customer_id,
+                panel_username=username,
+                panel_id=link.panel_id
+            )
+            LOGGER.info(f"Cleared alerts for {username} after manual invoice approval")
+    except Exception as e:
+        LOGGER.warning(f"Failed to clear alerts for {username}: {e}")
+
     try:
         await context.bot.send_message(
             customer_id, 
@@ -193,6 +207,18 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
     
+    # پاک کردن هشدارهای قبلی بعد از ارتقا
+    if is_upgrade:
+        try:
+            await crud_alert.clear_user_alerts(
+                telegram_id=customer_id,
+                panel_username=marzban_username,
+                panel_id=panel_id
+            )
+            LOGGER.info(f"Cleared alerts for {marzban_username} after upgrade")
+        except Exception as e:
+            LOGGER.warning(f"Failed to clear alerts for {marzban_username}: {e}")
+    
     # دریافت کیبورد مشتری
     customer_keyboard = await get_customer_main_menu_keyboard(customer_id)
 
@@ -300,6 +326,19 @@ async def _approve_renewal(context: ContextTypes.DEFAULT_TYPE, invoice: PendingI
 
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
     
+    # پاک کردن هشدارهای قبلی بعد از تمدید
+    try:
+        link = await crud_marzban_link.get_link_with_panel_by_username(username)
+        if link:
+            await crud_alert.clear_user_alerts(
+                telegram_id=customer_id,
+                panel_username=username,
+                panel_id=link.panel_id
+            )
+            LOGGER.info(f"Cleared alerts for {username} after renewal")
+    except Exception as e:
+        LOGGER.warning(f"Failed to clear alerts for {username}: {e}")
+    
     data_limit_gb = plan_details.get('volume') or (note_data.subscription_data_limit_gb if note_data else 0)
     data_limit_gb = data_limit_gb or 0
     
@@ -385,6 +424,22 @@ async def _approve_data_top_up(context: ContextTypes.DEFAULT_TYPE, invoice: Pend
 
     if success:
         await crud_invoice.update_invoice_status(invoice_id, 'approved')
+        
+        # پاک کردن هشدارهای حجم بعد از خرید حجم
+        try:
+            from database.models.user_alert import AlertType
+            link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+            if link:
+                await crud_alert.clear_user_alerts(
+                    telegram_id=customer_id,
+                    panel_username=marzban_username,
+                    panel_id=link.panel_id,
+                    alert_types=[AlertType.VOLUME_LOW, AlertType.VOLUME_CRITICAL, AlertType.VOLUME_FINISHED]
+                )
+                LOGGER.info(f"Cleared volume alerts for {marzban_username} after data top-up")
+        except Exception as e:
+            LOGGER.warning(f"Failed to clear volume alerts for {marzban_username}: {e}")
+        
         LOGGER.info(f"Admin {admin_user.id} approved data top-up for '{marzban_username}' (Invoice #{invoice_id}).")
         
         try:

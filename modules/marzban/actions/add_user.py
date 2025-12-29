@@ -431,7 +431,18 @@ async def add_user_create(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
         if customer_id:
             await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
-        
+            
+            # پاک کردن هشدارهای قبلی
+            try:
+                from database.crud import user_alert as crud_alert
+                await crud_alert.clear_user_alerts(
+                    telegram_id=customer_id,
+                    panel_username=marzban_username,
+                    panel_id=panel_id
+                )
+            except Exception as e:
+                pass
+
         await crud_user_note.create_or_update_user_note(
             marzban_username=marzban_username, duration=user_info['expire_days'],
             data_limit_gb=user_info['data_limit_gb'], price=0

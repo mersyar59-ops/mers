@@ -4,10 +4,10 @@ from telegram.ext import (
     ContextTypes, ConversationHandler, CallbackQueryHandler,
     MessageHandler, filters, CommandHandler
 )
-
+import uuid
 from database.crud import admin_daily_note as crud_note
 from shared.auth import admin_only
-from shared.keyboards import get_settings_and_tools_keyboard
+from shared.keyboards import get_settings_and_tools_keyboard, get_admin_main_menu_keyboard
 from shared.translator import _
 
 LOGGER = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ async def list_notes(update: Update, context: ContextTypes.DEFAULT_TYPE):
         title = note.title or _("reminder.daily_notes.no_title")
         buttons.append([InlineKeyboardButton(title, callback_data=f"daily_note_view_{note.id}")])
     
-    buttons.append([InlineKeyboardButton(_("reminder.daily_notes.btn_back_menu"), callback_data="daily_notes_menu")])
+    buttons.append([InlineKeyboardButton(_("reminder.daily_notes.btn_back_menu"), callback_data="admin_back_to_main")])
     
     await query.edit_message_text(
         text,
@@ -136,7 +136,8 @@ async def receive_body(update: Update, context: ContextTypes.DEFAULT_TYPE):
     title = context.user_data.get('new_note_title', '')
     body = update.message.text
     
-    await crud_note.add_daily_note({"title": title, "body": body})
+    note_id = str(uuid.uuid4())
+    await crud_note.add_daily_note({"id": note_id, "title": title, "text": body})
     
     # Clean up
     context.user_data.pop('new_note_title', None)
@@ -239,7 +240,7 @@ async def start_edit_body(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     note_id = query.data.split("_")[-1]
     context.user_data['edit_note_id'] = note_id
-    context.user_data['edit_field'] = 'body'
+    context.user_data['edit_field'] = 'text'
     
     await query.edit_message_text(
         _("reminder.daily_notes.prompt_new_body"),
@@ -308,7 +309,17 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     return ConversationHandler.END
 
-
+@admin_only
+async def back_to_admin_main(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Return to admin main menu"""
+    query = update.callback_query
+    await query.answer()
+    await query.message.delete()
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=_("general.back_to_main_menu"),
+        reply_markup=get_admin_main_menu_keyboard()
+    )
 # ===== CONVERSATION HANDLER =====
 
 daily_notes_conv = ConversationHandler(
@@ -336,4 +347,5 @@ standalone_handlers = [
     CallbackQueryHandler(show_edit_options, pattern=r"^daily_note_edit_[^_]+$"),
     CallbackQueryHandler(confirm_delete, pattern=r"^daily_note_delete_[^_]+$"),
     CallbackQueryHandler(execute_delete, pattern=r"^daily_note_confirm_delete_.+$"),
+    CallbackQueryHandler(back_to_admin_main, pattern="^admin_back_to_main$"),
 ]

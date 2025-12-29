@@ -261,39 +261,39 @@ class QuickCheckTask(BaseJob):
         
         if alert_type == AlertType.VOLUME_LOW:
             remaining_gb = self._calc_remaining_gb(user_data)
-            message = _("quick_check.low_data_alert", 
+            message = _("jobs.quick_check.low_data_alert", 
                        username=f"`{username}`", 
                        remaining=f"{remaining_gb:.2f}")
             keyboard = self._make_keyboard_buy_data(username)
             
         elif alert_type == AlertType.VOLUME_CRITICAL:
             remaining_gb = self._calc_remaining_gb(user_data)
-            message = _("quick_check.critical_data_alert",
+            message = _("jobs.quick_check.critical_data_alert",
                        username=f"`{username}`",
                        remaining=f"{remaining_gb:.2f}")
             keyboard = self._make_keyboard_buy_data(username)
             
         elif alert_type == AlertType.VOLUME_FINISHED:
-            message = _("quick_check.data_finished_alert", 
+            message = _("jobs.quick_check.data_finished_alert", 
                        username=f"`{username}`")
             keyboard = self._make_keyboard_both(username)
             
         elif alert_type == AlertType.TIME_LOW:
             hours = self._calc_remaining_hours(user_data)
-            message = _("quick_check.expiring_alert",
+            message = _("jobs.quick_check.expiring_alert",
                        username=f"`{username}`",
                        hours=int(hours))
             keyboard = self._make_keyboard_renew(username)
             
         elif alert_type == AlertType.TIME_CRITICAL:
             hours = self._calc_remaining_hours(user_data)
-            message = _("quick_check.critical_time_alert",
+            message = _("jobs.quick_check.critical_time_alert",
                        username=f"`{username}`",
                        hours=int(hours))
             keyboard = self._make_keyboard_renew(username)
             
         elif alert_type == AlertType.TIME_EXPIRED:
-            message = _("quick_check.expired_alert", 
+            message = _("jobs.quick_check.expired_alert", 
                        username=f"`{username}`")
             keyboard = self._make_keyboard_renew(username)
         else:
@@ -306,7 +306,7 @@ class QuickCheckTask(BaseJob):
         from shared.translator import _
         return InlineKeyboardMarkup([[
             InlineKeyboardButton(
-                _("quick_check.button_buy_data"),
+                _("jobs.quick_check.button_buy_data"),
                 callback_data=f"purchase_data_{username}"
             )
         ]])
@@ -316,7 +316,7 @@ class QuickCheckTask(BaseJob):
         from shared.translator import _
         return InlineKeyboardMarkup([[
             InlineKeyboardButton(
-                _("quick_check.button_renew"),
+                _("jobs.quick_check.button_renew"),
                 callback_data=f"customer_renew_request_{username}"
             )
         ]])
@@ -326,11 +326,11 @@ class QuickCheckTask(BaseJob):
         from shared.translator import _
         return InlineKeyboardMarkup([[
             InlineKeyboardButton(
-                _("quick_check.button_buy_data"),
+                _("jobs.quick_check.button_buy_data"),
                 callback_data=f"purchase_data_{username}"
             ),
             InlineKeyboardButton(
-                _("quick_check.button_renew"),
+                _("jobs.quick_check.button_renew"),
                 callback_data=f"customer_renew_request_{username}"
             )
         ]])
