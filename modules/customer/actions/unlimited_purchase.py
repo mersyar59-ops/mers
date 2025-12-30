@@ -174,8 +174,10 @@ async def get_username_and_ask_plan(update: Update, context: ContextTypes.DEFAUL
     return CHOOSE_PLAN
 
 async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Shows combined invoice with card info directly."""
+    """Shows combined invoice with card info directly - creates invoice first."""
     from database.crud import financial_setting as crud_financial
+    from database.crud import pending_invoice as crud_invoice
+    from database.crud import user_note as crud_user_note
     from shared.financial_utils import calculate_payment_details
     
     query = update.callback_query
@@ -187,21 +189,69 @@ async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_
         await query.edit_message_text(_("unlimited_purchase.plan_not_available"), reply_markup=None)
         return ConversationHandler.END
 
+    user_id = update.effective_user.id
+    username = context.user_data['unlimited_plan']['username']
+    duration_days = plan.duration_days or 30
+    
     context.user_data['unlimited_plan'].update({
         'plan_id': plan.id,
         'plan_name': plan.plan_name,
         'price': plan.price,
         'max_ips': plan.max_ips,
-        'duration_days': plan.duration_days
+        'duration_days': duration_days
     })
     
     context.user_data['unlimited_plan']['original_price'] = plan.price
     context.user_data['unlimited_plan']['discount_code'] = None
     context.user_data['unlimited_plan']['discount_amount'] = 0
 
+    # Save user_note
+    await crud_user_note.create_or_update_user_note(
+        marzban_username=username,
+        duration=duration_days,
+        data_limit_gb=0,
+        price=plan.price
+    )
+
+    # Prepare plan_details
+    upgrade_username = context.user_data.get('upgrade_username')
+    plan_details = {
+        "invoice_type": "NEW_USER_UNLIMITED",
+        "username": upgrade_username if upgrade_username else username,
+        "plan_id": plan.id,
+        "plan_name": plan.plan_name,
+        "max_ips": plan.max_ips,
+        "price": plan.price,
+        "original_price": plan.price,
+        "panel_id": context.user_data['unlimited_plan'].get('panel_id'),
+        "duration": duration_days,
+        "volume": 0,
+        "plan_type": "unlimited",
+        "is_upgrade": True if upgrade_username else False
+    }
+
+    # ✅ CREATE INVOICE NOW
+    payment_info = await calculate_payment_details(user_id, plan.price)
+    
+    invoice_obj = await crud_invoice.create_pending_invoice({
+        'user_id': user_id,
+        'plan_details': plan_details,
+        'price': plan.price,
+        'from_wallet_amount': payment_info["paid_from_wallet"]
+    })
+    
+    if not invoice_obj:
+        await query.edit_message_text(_("customer_service.system_error_retry"))
+        return ConversationHandler.END
+    
+    LOGGER.info(f"Unlimited Invoice #{invoice_obj.invoice_id} created for user {user_id}.")
+    
+    # Store for later use
+    context.user_data['invoice_id'] = invoice_obj.invoice_id
+    context.user_data['pending_plan_details'] = plan_details
+
     # Show combined invoice
-    user_id = update.effective_user.id
-    await _send_combined_invoice_unlimited(query, context, user_id)
+    await _send_combined_invoice_unlimited(query, context, user_id, plan_details, invoice_obj.invoice_id, payment_info)
     
     return CONFIRM_UNLIMITED_PLAN
 async def ask_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -269,80 +319,28 @@ async def _show_unlimited_preview_again(update: Update, context: ContextTypes.DE
     return CONFIRM_UNLIMITED_PLAN
 
 async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Creates invoice in DB and asks for receipt photo directly."""
-    from database.crud import user_note as crud_user_note
-    from database.crud import pending_invoice as crud_invoice
-    from shared.financial_utils import calculate_payment_details
-
+    """Handles 'send receipt' button - invoice already created, just ask for photo."""
     query = update.callback_query
     await query.answer()
-
-    user_id = query.from_user.id
-    plan_data = context.user_data.get('unlimited_plan')
-    if not plan_data:
+    
+    invoice_id = context.user_data.get('invoice_id')
+    
+    if not invoice_id:
         await query.edit_message_text(_("errors.plan_info_not_found"))
         return ConversationHandler.END
-
-    duration_days = plan_data.get('duration_days', 30)
-
-    # Save to user_note
-    await crud_user_note.create_or_update_user_note(
-        marzban_username=plan_data['username'],
-        duration=duration_days,
-        data_limit_gb=0,
-        price=plan_data['price']
-    )
-
-    # Prepare plan_details
-    upgrade_username = context.user_data.get('upgrade_username')
     
-    plan_details = {
-        "invoice_type": "NEW_USER_UNLIMITED",
-        "username": upgrade_username if upgrade_username else plan_data['username'],
-        "plan_id": plan_data['plan_id'],
-        "plan_name": plan_data['plan_name'],
-        "max_ips": plan_data['max_ips'],
-        "price": plan_data['price'],
-        "panel_id": plan_data.get('panel_id'),
-        "duration": duration_days,
-        "volume": 0,
-        "plan_type": "unlimited",
-        "is_upgrade": True if upgrade_username else False,
-        "discount_code": plan_data.get('discount_code'),
-        "discount_amount": plan_data.get('discount_amount', 0),
-        "original_price": plan_data.get('original_price', plan_data['price'])
-    }
-
-    price = plan_data['price']
-    payment_info = await calculate_payment_details(user_id, price)
-
-    # Create invoice in DB only
-    invoice_obj = await crud_invoice.create_pending_invoice({
-        'user_id': user_id,
-        'plan_details': plan_details,
-        'price': price,
-        'from_wallet_amount': payment_info["paid_from_wallet"]
-    })
-
-    if not invoice_obj:
-        await query.edit_message_text(_("customer_service.system_error_retry"))
-        return ConversationHandler.END
-
-    LOGGER.info(f"Unlimited Invoice #{invoice_obj.invoice_id} created for user {user_id}.")
-
-    # Store invoice_id for receipt handling
-    context.user_data['invoice_id'] = invoice_obj.invoice_id
-
+    LOGGER.info(f"User {query.from_user.id} clicked send receipt for unlimited invoice #{invoice_id}")
+    
     # Ask for photo directly
-    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_obj.invoice_id)
+    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_id)
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data=CANCEL_CALLBACK_DATA)]
     ])
-
+    
     await query.edit_message_text(text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
-
+    
     context.user_data.pop('upgrade_username', None)
-
+    
     return GET_RECEIPT
 
 async def cancel_unlimited_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -389,29 +387,30 @@ unlimited_purchase_conv = ConversationHandler(
 async def _send_combined_invoice_unlimited(
     query,
     context: ContextTypes.DEFAULT_TYPE,
-    user_id: int
+    user_id: int,
+    plan_details: dict,
+    invoice_id: int,
+    payment_info: dict
 ):
     """Send combined invoice with card info and discount option for unlimited plans."""
     from database.crud import financial_setting as crud_financial
-    from shared.financial_utils import calculate_payment_details
     
-    plan_data = context.user_data.get('unlimited_plan', {})
     financial_settings = await crud_financial.load_financial_settings()
+    plan_data = context.user_data.get('unlimited_plan', {})
     
-    price = plan_data['price']
-    original_price = plan_data.get('original_price', price)
-    discount_code = plan_data.get('discount_code')
-    discount_amount = plan_data.get('discount_amount', 0)
-    username = plan_data['username']
+    price = plan_details['price']
+    original_price = plan_details.get('original_price', price)
+    discount_code = plan_details.get('discount_code')
+    discount_amount = plan_details.get('discount_amount', 0)
+    username = plan_details['username']
     
-    # Calculate wallet deduction
-    payment_info = await calculate_payment_details(user_id, price)
     payable_amount = payment_info["payable_amount"]
     paid_from_wallet = payment_info["paid_from_wallet"]
     
     # Build invoice text
     text = f"🧾 {_('unlimited_purchase.combined_invoice_title')}\n"
-    text += "➖➖➖➖➖➖➖➖➖➖\n\n"
+    text += "➖➖➖➖➖➖➖➖➖➖\n"
+    text += f"📄 {_('unlimited_purchase.invoice_number_label')} <code>{invoice_id}</code>\n\n"
     
     text += f"🔻 {_('unlimited_purchase.service_details_label')}\n"
     text += f"👤 {_('unlimited_purchase.username_label')} <code>{username}</code>\n"
@@ -444,16 +443,17 @@ async def _send_combined_invoice_unlimited(
             InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="unlim_apply_discount")
         ])
     
+    # ✅ FIX: Correct callback for wallet payment
     if payment_info["has_sufficient_funds"]:
         keyboard_rows.append([
             InlineKeyboardButton(
                 _("buttons.pay_with_wallet_full", price=f"{int(price):,}"),
-                callback_data="unlim_confirm_final"
+                callback_data=f"wallet_pay_{invoice_id}"  # ✅ CORRECT CALLBACK
             )
         ])
     else:
         keyboard_rows.append([
-            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="unlim_confirm_final")
+            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="unlim_send_receipt_now")
         ])
     
     keyboard_rows.append([_get_cancel_button()])

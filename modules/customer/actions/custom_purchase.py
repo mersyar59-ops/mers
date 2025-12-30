@@ -227,6 +227,8 @@ async def get_volume_and_ask_for_duration(update: Update, context: ContextTypes.
 
 async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from database.crud import user_note as crud_user_note
+    from database.crud import pending_invoice as crud_invoice
+    from shared.financial_utils import calculate_payment_details
     
     duration_text = update.message.text.strip()
     try:
@@ -241,6 +243,7 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
     
     context.user_data['custom_plan']['duration'] = duration
     plan = context.user_data['custom_plan']
+    user_id = update.effective_user.id
     
     # Calculate price
     financial_settings = await crud_financial.load_financial_settings()
@@ -268,7 +271,7 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
     context.user_data['custom_plan']['discount_code'] = None
     context.user_data['custom_plan']['discount_amount'] = 0
 
-    # ✅ NEW: Save user_note before creating invoice
+    # Save user_note
     await crud_user_note.create_or_update_user_note(
         marzban_username=plan['username'],
         duration=plan['duration'],
@@ -276,29 +279,41 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
         price=total_price
     )
 
-    # ✅ NEW: Prepare plan_details for invoice
+    # Prepare plan_details
+    upgrade_username = context.user_data.get('upgrade_username')
     plan_details = {
-        'username': plan['username'],
+        'username': upgrade_username if upgrade_username else plan['username'],
         'volume': plan['volume'],
         'duration': plan['duration'],
         'price': total_price,
         'original_price': total_price,
         'invoice_type': 'NEW_USER_CUSTOM',
-        'panel_id': plan.get('panel_id')
+        'panel_id': plan.get('panel_id'),
+        'is_upgrade': True if upgrade_username else False
     }
     
-    # Check for upgrade
-    upgrade_username = context.user_data.get('upgrade_username')
-    if upgrade_username:
-        plan_details['is_upgrade'] = True
-        plan_details['username'] = upgrade_username
-
-    # ✅ NEW: Store for discount flow
+    # ✅ CREATE INVOICE NOW (before showing the message)
+    payment_info = await calculate_payment_details(user_id, total_price)
+    
+    invoice_obj = await crud_invoice.create_pending_invoice({
+        'user_id': user_id,
+        'plan_details': plan_details,
+        'price': total_price,
+        'from_wallet_amount': payment_info["paid_from_wallet"]
+    })
+    
+    if not invoice_obj:
+        await update.message.reply_text(_("customer_service.system_error_retry"))
+        return ConversationHandler.END
+    
+    LOGGER.info(f"Invoice #{invoice_obj.invoice_id} created for user {user_id}.")
+    
+    # Store for later use
+    context.user_data['invoice_id'] = invoice_obj.invoice_id
     context.user_data['pending_plan_details'] = plan_details
 
-    # ✅ NEW: Show combined invoice with discount option
-    user_id = update.effective_user.id
-    await _send_combined_invoice(update, context, user_id, plan_details)
+    # Show combined invoice WITH correct invoice_id
+    await _send_combined_invoice(update, context, user_id, plan_details, invoice_obj.invoice_id, payment_info)
     
     return CONFIRM_PLAN
 
@@ -363,56 +378,26 @@ async def _show_preview_again(update: Update, context: ContextTypes.DEFAULT_TYPE
     return CONFIRM_PLAN
 
 async def generate_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Creates invoice in DB and asks for receipt photo directly - NO second invoice message."""
-    from database.crud import pending_invoice as crud_invoice
-    from shared.financial_utils import calculate_payment_details
-    
+    """Handles 'send receipt' button - invoice already created, just ask for photo."""
     query = update.callback_query
     await query.answer()
     
-    user_id = query.from_user.id
-    plan_details = context.user_data.get('pending_plan_details') or context.user_data.get('custom_plan')
+    invoice_id = context.user_data.get('invoice_id')
     
-    if not plan_details or 'price' not in plan_details:
+    if not invoice_id:
         await query.edit_message_text(_("errors.plan_info_not_found"))
         return ConversationHandler.END
     
-    # Ensure invoice_type is set
-    if 'invoice_type' not in plan_details:
-        plan_details['invoice_type'] = 'NEW_USER_CUSTOM'
-    if 'panel_id' not in plan_details:
-        plan_details['panel_id'] = context.user_data.get('custom_plan', {}).get('panel_id')
+    LOGGER.info(f"User {query.from_user.id} clicked send receipt for invoice #{invoice_id}")
     
-    price = plan_details['price']
-    payment_info = await calculate_payment_details(user_id, price)
-    
-    # Create invoice in DB only (no message!)
-    invoice_obj = await crud_invoice.create_pending_invoice({
-        'user_id': user_id,
-        'plan_details': plan_details,
-        'price': price,
-        'from_wallet_amount': payment_info["paid_from_wallet"]
-    })
-    
-    if not invoice_obj:
-        await query.edit_message_text(_("customer_service.system_error_retry"))
-        return ConversationHandler.END
-    
-    LOGGER.info(f"Invoice #{invoice_obj.invoice_id} created for user {user_id}. Payable: {payment_info['payable_amount']}")
-    
-    # Store invoice_id for receipt handling
-    context.user_data['invoice_id'] = invoice_obj.invoice_id
-    
-    # ✅ KEY: Edit existing message to ask for photo (NO new message!)
-    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_obj.invoice_id)
+    # Ask for photo directly
+    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_id)
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data=CANCEL_CALLBACK_DATA)]
     ])
     
     await query.edit_message_text(text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
     
-    
-    # Clear upgrade flag
     context.user_data.pop('upgrade_username', None)
     
     return GET_RECEIPT
@@ -481,11 +466,12 @@ async def _send_combined_invoice(
     context: ContextTypes.DEFAULT_TYPE, 
     user_id: int, 
     plan_details: dict,
+    invoice_id: int,
+    payment_info: dict,
     message_to_edit=None
 ):
     """Send combined invoice with card info and discount option."""
     from database.crud import financial_setting as crud_financial
-    from shared.financial_utils import calculate_payment_details
     
     financial_settings = await crud_financial.load_financial_settings()
     price = plan_details['price']
@@ -493,14 +479,13 @@ async def _send_combined_invoice(
     discount_code = plan_details.get('discount_code')
     discount_amount = plan_details.get('discount_amount', 0)
     
-    # Calculate wallet deduction
-    payment_info = await calculate_payment_details(user_id, price)
     payable_amount = payment_info["payable_amount"]
     paid_from_wallet = payment_info["paid_from_wallet"]
     
     # Build invoice text
     text = f"🧾 {_('custom_purchase.combined_invoice_title')}\n"
-    text += "➖➖➖➖➖➖➖➖➖➖\n\n"
+    text += "➖➖➖➖➖➖➖➖➖➖\n"
+    text += f"📄 {_('custom_purchase.invoice_number_label')} `{invoice_id}`\n\n"
     
     text += f"🔻 {_('custom_purchase.service_details_label')}\n"
     text += f"👤 {_('custom_purchase.username_label')} `{plan_details['username']}`\n"
@@ -534,17 +519,17 @@ async def _send_combined_invoice(
             InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="apply_discount")
         ])
     
-    # Send receipt or pay with wallet
+    # ✅ FIX: Correct callback for wallet payment
     if payment_info["has_sufficient_funds"]:
         keyboard_rows.append([
             InlineKeyboardButton(
                 _("buttons.pay_with_wallet_full", price=f"{int(price):,}"), 
-                callback_data="confirm_custom_plan"
+                callback_data=f"wallet_pay_{invoice_id}"  # ✅ CORRECT CALLBACK
             )
         ])
     else:
         keyboard_rows.append([
-            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="confirm_custom_plan")
+            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="send_receipt_now")
         ])
     
     keyboard_rows.append([CANCEL_BUTTON])
@@ -555,7 +540,6 @@ async def _send_combined_invoice(
         await message_to_edit.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
     else:
         await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
-# --- END OF FILE modules/customer/actions/custom_purchase.py ---
 async def handle_receipt_in_custom(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Handles receipt photo within custom purchase flow."""
     from modules.customer.actions.receipt import handle_receipt_photo

@@ -170,7 +170,7 @@ def register(app: Application):
             custom_purchase_actions.ASK_VOLUME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_volume_and_ask_for_duration)],
             custom_purchase_actions.ASK_DURATION: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_duration_and_confirm)],
             custom_purchase_actions.CONFIRM_PLAN: [
-                CallbackQueryHandler(custom_purchase_actions.generate_invoice, pattern='^confirm_custom_plan$'),
+                CallbackQueryHandler(custom_purchase_actions.generate_invoice, pattern='^send_receipt_now$'),
                 CallbackQueryHandler(custom_purchase_actions.ask_discount_code, pattern='^apply_discount$'),
             ],
             custom_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.apply_discount_code)],
@@ -210,8 +210,8 @@ def register(app: Application):
             unlimited_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.get_username_and_ask_plan)],
             unlimited_purchase_actions.CHOOSE_PLAN: [CallbackQueryHandler(unlimited_purchase_actions.select_plan_and_confirm, pattern=r'^unlim_select_')],
             unlimited_purchase_actions.CONFIRM_UNLIMITED_PLAN: [
-                CallbackQueryHandler(unlimited_purchase_actions.generate_unlimited_invoice, pattern=r'^unlim_confirm_final$'),
-                CallbackQueryHandler(unlimited_purchase_actions.ask_discount_code, pattern=r'^unlim_apply_discount$'),
+            CallbackQueryHandler(unlimited_purchase_actions.generate_unlimited_invoice, pattern=r'^unlim_send_receipt_now$'),
+            CallbackQueryHandler(unlimited_purchase_actions.ask_discount_code, pattern=r'^unlim_apply_discount$'),
             ],
             unlimited_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.apply_discount_code)],
             unlimited_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.apply_discount_code)],

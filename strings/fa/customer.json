@@ -54,7 +54,8 @@
     "card_number_label": "شماره کارت:",
     "card_holder_label": "به نام:",
     "send_receipt_prompt": "پس از واریز، با دکمه زیر رسید خود را ارسال کنید.",
-    "discount_applied": "✅ کد تخفیف با موفقیت اعمال شد!"
+    "discount_applied": "✅ کد تخفیف با موفقیت اعمال شد!",
+     "invoice_number_label": "شماره فاکتور:"
   },
   "wallet": {
     "panel_title": "💰 کیف پول شما",
@@ -215,6 +216,7 @@
     "card_info_label": "اطلاعات پرداخت:",
     "card_number_label": "شماره کارت:",
     "card_holder_label": "به نام:",
+    "invoice_number_label": "شماره فاکتور:",
     "send_receipt_prompt": "پس از واریز، با دکمه زیر رسید خود را ارسال کنید."
   },
   "guide": {
