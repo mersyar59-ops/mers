@@ -92,38 +92,47 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if is_returning:
         message_text = _("general.returned_to_main_menu")
     else:
-        # Check for custom start text
-        bot_settings = await crud_bot_setting.load_bot_settings()
-        custom_start_text = bot_settings.get('start_text', '')
+        # Check if user is admin
+        is_admin_user = await is_admin(user.id)
         
-        # Build greeting with user name
-        greeting = _("general.greeting", first_name=html.escape(user.first_name))
-        
-        if custom_start_text:
-            # Replace placeholders
-            message_text = greeting + custom_start_text
-            
-            # Replace {support} with support username link
-            if '{support}' in message_text and config.SUPPORT_USERNAME:
-                support_link = f"@{config.SUPPORT_USERNAME}"
-                message_text = message_text.replace('{support}', support_link)
-            elif '{support}' in message_text:
-                message_text = message_text.replace('{support}', '')
+        if is_admin_user:
+            # پیام خوش‌آمدگویی ادمین
+            message_text = _("general.admin_welcome", first_name=html.escape(user.first_name))
         else:
-            message_text = _("general.welcome", first_name=html.escape(user.first_name))
+            # Check for custom start text
+            bot_settings = await crud_bot_setting.load_bot_settings()
+            custom_start_text = bot_settings.get('start_text', '')
 
-    # --- ✨ ADDITION: Append Profile Card ✨ ---
-    profile_card = await _build_customer_profile_card(user.id)
-    if profile_card:
-        message_text = profile_card + message_text
+            # Build greeting with user name
+            greeting = _("general.greeting", first_name=html.escape(user.first_name))
+
+            if custom_start_text:
+                # Replace placeholders
+                message_text = greeting + custom_start_text
+
+                # Replace {support} with support username link
+                if '{support}' in message_text and config.SUPPORT_USERNAME:
+                    support_link = f"@{config.SUPPORT_USERNAME}"
+                    message_text = message_text.replace('{support}', support_link)
+                elif '{support}' in message_text:
+                    message_text = message_text.replace('{support}', '')
+            else:
+                message_text = _("general.welcome", first_name=html.escape(user.first_name))
+
+    # --- ✨ ADDITION: Append Profile Card (only for customers) ✨ ---
+    is_admin_user = await is_admin(user.id)
+    if not is_admin_user:
+        profile_card = await _build_customer_profile_card(user.id)
+        if profile_card:
+            message_text = profile_card + message_text
     # -----------------------------------------
 
     is_super_admin = user.id in config.AUTHORIZED_USER_IDS
     
     if is_super_admin and not context.user_data.get('is_admin_in_customer_view'):
         reply_markup = get_admin_main_menu_keyboard()
-        if not is_returning: 
-            message_text += "\n" + _("general.admin_dashboard_active")
+        if not is_returning:
+            pass  # پیام اضافی حذف شد
     else:
         if context.user_data.get('is_admin_in_customer_view'):
             reply_markup = await get_customer_view_for_admin_keyboard()

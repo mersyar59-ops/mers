@@ -25,6 +25,7 @@
     "delete_cancel": "❌ خیر, منصرف شدم",
     "confirm_delete_admin": "✅ تایید حذف",
     "confirm_and_get_invoice": "✅ تایید و دریافت فاکتور",
+    "apply_discount_code": "🏷️ کد تخفیف",
     "cancel": "❌ لغو",
     "confirm_purchase_request": "✅ بله، درخواست را ارسال کن",
     "back_to_shop_menu": "❌ خیر، بازگشت به فروشگاه",
@@ -39,7 +40,9 @@
     "view_user_details": "👤 مشاهده جزئیات کاربر",
     "auto_renew_active": "✅ تمدید خودکار: فعال",
     "auto_renew_inactive": "🔄 تمدید خودکار: غیرفعال",
-    "cancel_and_back_to_shop": "✖️ انصراف و بازگشت به فروشگاه"
+    "cancel_and_back_to_shop": "✖️ انصراف و بازگشت به فروشگاه",
+        "send_receipt": "📤 ارسال رسید پرداخت",
+    "pay_with_wallet_full": "💰 پرداخت با کیف پول ({price} تومان)"
   },
   "admin_main_menu": {
     "manage_users": "👤 مدیریت کاربران",
@@ -104,7 +107,7 @@
     "wallet_charge": "💵 موجودی + شارژ حساب",
     "wallet": "💰 کیف پول",
     "support": "📞 پشتیبانی",
-    "support_panel": "👨‍💻 پنل پشتیبانی (Admin)" 
+    "support_panel": "👨‍💻 پنل پشتیبانی (Admin)"
   },
   "customer_shop": {
     "assisted_purchase": "👨‍💻 ساخت اشتراک توسط پشتیبانی",
@@ -182,10 +185,10 @@
       "back_to_financial_settings": "🔙 بازگشت به تنظیمات مالی"
     }
   },
-    "bot_texts": {
-        "set_start_text": "✏️ تنظیم متن استارت",
-        "set_gift_text": "🎁 تنظیم متن هدیه"
-    },
+  "bot_texts": {
+    "set_start_text": "✏️ تنظیم متن استارت",
+    "set_gift_text": "🎁 تنظیم متن هدیه"
+  },
   "panel_management": {
     "add_panel": "➕ افزودن پنل",
     "list_panels": "📜 لیست پنل‌ها",
@@ -203,5 +206,6 @@
     "open_tickets": "📩 تیکت‌های باز",
     "add_admin": "➕ افزودن ادمین",
     "send_message": "✉️ ارسال پیام به کاربر"
-  }
+  },
+  "apply_discount_code": " کد تخفیف دارم"
 }

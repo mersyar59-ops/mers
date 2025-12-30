@@ -17,7 +17,8 @@ from database.crud import (
     user as crud_user,
     user_note as crud_user_note,
     panel_credential as crud_panel,
-    bot_managed_user as crud_bot_managed_user
+    bot_managed_user as crud_bot_managed_user,
+    discount_code as crud_discount
 )
 from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from shared.panel_utils import _get_api_for_panel
@@ -32,6 +33,17 @@ from database.models.pending_invoice import PendingInvoice
 from database.crud import user_alert as crud_alert
 
 LOGGER = logging.getLogger(__name__)
+
+
+async def _use_discount_if_exists(plan_details: dict) -> None:
+    """Mark discount code as used if it was applied to this invoice."""
+    discount_code = plan_details.get('discount_code')
+    if discount_code:
+        try:
+            await crud_discount.use_discount_code(discount_code)
+            LOGGER.info(f"Discount code '{discount_code}' marked as used.")
+        except Exception as e:
+            LOGGER.warning(f"Failed to mark discount code '{discount_code}' as used: {e}")
 
 
 async def _get_api_for_user(marzban_username: str) -> Optional[PanelAPI]:
@@ -207,6 +219,9 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
     
+    # ✅ ثبت استفاده از کد تخفیف
+    await _use_discount_if_exists(plan_details)
+    
     # پاک کردن هشدارهای قبلی بعد از ارتقا
     if is_upgrade:
         try:
@@ -325,6 +340,9 @@ async def _approve_renewal(context: ContextTypes.DEFAULT_TYPE, invoice: PendingI
         return
 
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
+    
+    # ✅ ثبت استفاده از کد تخفیف
+    await _use_discount_if_exists(plan_details)
     
     # پاک کردن هشدارهای قبلی بعد از تمدید
     try:

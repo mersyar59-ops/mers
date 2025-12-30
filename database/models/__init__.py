@@ -16,6 +16,8 @@ from .volumetric_tier import VolumetricTier
 from .admin_daily_note import AdminDailyNote
 from .bot_setting import BotSetting
 from .admin import Admin
+
+from .discount_code import DiscountCode, DiscountType
 from .user_alert import UserAlert, AlertType
 
 __all__ = [
@@ -24,4 +26,5 @@ __all__ = [
     "PendingInvoice", "Broadcast", "FinancialSetting", "Guide",
     "UnlimitedPlan", "VolumetricTier", "AdminDailyNote",
     "BotSetting", "Admin"
+    "DiscountCode", "DiscountType"
 ]

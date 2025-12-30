@@ -44,7 +44,11 @@ async def show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
         InlineKeyboardButton(_("financials_settings.button_gift_management"), callback_data="admin_gift_management")
     ])
     keyboard_rows.append([
-        InlineKeyboardButton(_("financials_settings.button_balance_management"), callback_data="admin_manage_balance")
+        InlineKeyboardButton(_("financials_settings.button_balance_management"), callback_data="admin_manage_balance") 
+    ])
+
+    keyboard_rows.append([
+        InlineKeyboardButton(_("financials_settings.button_discount_codes"), callback_data="show_discount_menu")
     ])
 
     keyboard_rows.append(

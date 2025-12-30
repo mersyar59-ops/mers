@@ -84,12 +84,13 @@ async def start_receipt_from_invoice(update: Update, context: ContextTypes.DEFAU
         [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")]
     ])
     
-    try:
-        with open("assets/receipt_guide.png", "rb") as photo_file:
-            await context.bot.send_photo(chat_id=update.effective_chat.id, photo=photo_file, caption=text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
-    except FileNotFoundError:
-        LOGGER.warning("assets/receipt_guide.png not found. Sending text fallback.")
-        await context.bot.send_message(chat_id=update.effective_chat.id, text=text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+    # ✅ CHANGED: مستقیم پیام متنی بدون عکس راهنما
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id, 
+        text=text_prompt, 
+        reply_markup=keyboard, 
+        parse_mode=ParseMode.MARKDOWN
+    )
     
     return GET_RECEIPT_PHOTO
 
@@ -108,14 +109,17 @@ async def select_invoice_for_receipt(update: Update, context: ContextTypes.DEFAU
     except Exception: pass
 
     text_prompt = _("customer.receipt.photo_prompt_simple")
-    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")]])
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")]
+    ])
     
-    try:
-        with open("assets/receipt_guide.png", "rb") as photo_file:
-            await context.bot.send_photo(chat_id=update.effective_chat.id, photo=photo_file, caption=text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
-    except FileNotFoundError:
-        LOGGER.warning("assets/receipt_guide.png not found. Sending text fallback.")
-        await context.bot.send_message(chat_id=update.effective_chat.id, text=text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+    # ✅ CHANGED: مستقیم پیام متنی بدون عکس راهنما
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id, 
+        text=text_prompt, 
+        reply_markup=keyboard, 
+        parse_mode=ParseMode.MARKDOWN
+    )
     
     return GET_RECEIPT_PHOTO
 

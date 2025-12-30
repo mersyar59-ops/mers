@@ -1,15 +1,15 @@
 {
   "welcome": "سلام {first_name} عزیز!\nبه ربات ما خوش آمدید.",
-  "admin_dashboard_active": "\n\nداشبورد مدیریتی برای شما فعال است.",
+  "admin_dashboard_active": "",
   "customer_dashboard_prompt": "\n\nبرای شروع، می‌توانید از دکمه‌های زیر استفاده کنید.",
   "operation_cancelled": "عملیات لغو شد. به منوی اصلی بازگشتید.",
   "buy_subscription_button": "🛍️ خرید اشتراک",
-    "returned_to_main_menu": "شما به منوی اصلی بازگشتید.",
-    "menu_returned": "شما به منوی قبلی بازگشتید.",
+  "returned_to_main_menu": "شما به منوی اصلی بازگشتید.",
+  "menu_returned": "شما به منوی قبلی بازگشتید.",
   "welcome_gift_received": "🎉 تبریک! به مناسبت عضویت شما در ربات، مبلغ {amount} تومان به کیف پول شما هدیه داده شد.",
   "operation_cancelled_and_main_menu": "عملیات لغو شد. به منوی اصلی بازگشتید.",
- 
-  "your_telegram_id": "Your Telegram User ID is:\n`{user_id}`",
+"admin_welcome": "سلام {first_name} 👋\n\n🎛 پنل مدیریت آماده است!\n\n📌 دسترسی سریع:\n• 🖥 مدیریت پنل‌ها → افزودن/ویرایش پنل\n• 💰 تنظیمات مالی → پلن‌ها و قیمت‌ها\n• 👥 مدیریت کاربران → جستجو و ویرایش\n• ⚙️ اتوماسیون → یادآور و تمدید خودکار\n\n💡 نکته: برای اتصال پنل جدید، ابتدا از «مدیریت پنل‌ها» استفاده کنید.\n\n🇮🇷 🇩🇪 🇹🇷 🇫🇷 🇬🇧 🇬🇷\n📢 پشتیبانی:\n@mersvpn",
+
   "views": {
     "switched_to_customer": "✅ شما اکنون در **نمای کاربری** هستید.",
     "switched_to_admin": "✅ شما به **پنل ادمین** بازگشتید."
@@ -35,11 +35,9 @@
   "test_account": {
     "success_admin": "✅ اکانت تست جدید\n\n👤 کاربر: {name}\n🆔 یوزرنیم: {username}\n🔢 آیدی عددی: `{user_id}`\n\n💠 یوزرنیم مرزبان: `{test_username}`",
     "api_failed_admin": "⚠️ **خطای API در ساخت اکانت تست**\n\nبرای کاربر با آیدی `{user_id}`\n\n`{error}`"
-    
   },
-    "linking_admin_notification": "✅ <b>اتصال حساب موفق</b>\n\nکاربر <b>{customer_name}</b> (<code>{customer_id}</code>) با موفقیت به حساب مرزبان <code>{username}</code> متصل شد.",
-
-"log": {
+  "linking_admin_notification": "✅ <b>اتصال حساب موفق</b>\n\nکاربر <b>{customer_name}</b> (<code>{customer_id}</code>) با موفقیت به حساب مرزبان <code>{username}</code> متصل شد.",
+  "log": {
     "manual_invoice_approved": "✅ **تایید فاکتور دستی**\n\n- فاکتور: #`{invoice_id}`\n- کاربر مرزبان: `{username}`\n- مبلغ: `{price}` تومان\n\n- مشتری: `{customer_id}`\n- تایید توسط: **{admin_name}**",
     "new_user_approved": "🚀 **فروش سرویس جدید**\n\n- فاکتور: #`{invoice_id}`\n- یوزرنیم جدید: `{username}`\n- حجم: **{volume}**\n- مدت: **{duration} روز**\n- مبلغ: `{price}` تومان\n\n- مشتری: `{customer_id}`\n- تایید توسط: **{admin_name}**",
     "renewal_approved": "🔄 **تمدید سرویس**\n\n- فاکتور: #`{invoice_id}`\n- کاربر مرزبان: `{username}`\n- حجم: **{volume}**\n- مدت: **{duration} روز**\n- مبلغ: `{price}` تومان\n\n- مشتری: `{customer_id}`\n- تایید توسط: **{admin_name}**",
@@ -52,15 +50,13 @@
     "wallet_data_topup_success": "➕ **افزایش حجم با کیف پول**\n\n- فاکتور: #`{invoice_id}`\n- کاربر: `{username}`\n- حجم اضافه شده: **{volume} گیگابایت**\n- مبلغ کسر شده: `{price}` تومان\n\n- مشتری: @{customer_name} (`{customer_id}`)\n- موجودی جدید: **{new_balance} تومان**",
     "wallet_generic_payment_success": "💳 **پرداخت با کیف پول (عمومی)**\n\n- فاکتور: #`{invoice_id}`\n- مبلغ کسر شده: `{price}` تومان\n\n- مشتری: @{customer_name} (`{customer_id}`)\n- موجودی جدید: **{new_balance} تومان**",
     "universal_gift_sent": "🎁 **ارسال هدیه همگانی**\n\n- مبلغ: *{amount} تومان*\n- برای: *{count} کاربر*\n\n- اجرا توسط: **{admin_name}**",
-"universal_gift_notification_finished": "✅ **پایان ارسال پیام هدیه**\n\nپیام اطلاع‌رسانی هدیه همگانی با موفقیت برای {count} کاربر ارسال شد."
-},
-"payment": {
-  "auto_approved_admin_notification": "✅ فاکتور #{invoice_id} برای کاربر {customer_name} به صورت خودکار تایید شد."
-},
-
-"greeting": "سلام {first_name} عزیز!\n\n",
-"bot_under_maintenance": "**🛠 ربات در حال تعمیر و به‌روزرسانی است**\n\nدر حال حاضر امکان پاسخگویی وجود ندارد. لطفاً کمی بعد دوباره تلاش کنید.\n\nاز شکیبایی شما سپاسگزاریم.",
-"user_blocked": "**🚫 دسترسی شما مسدود شده است**\n\nدر صورت نیاز با پشتیبانی تماس بگیرید.",
-"welcome_gift_message": "🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁\n\n🎉 *تبریک!*\n\n💰 *{amount} تومان*\nهدیه خوش‌آمدگویی به کیف پول شما اضافه شد!\n\n🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁"
-
+    "universal_gift_notification_finished": "✅ **پایان ارسال پیام هدیه**\n\nپیام اطلاع‌رسانی هدیه همگانی با موفقیت برای {count} کاربر ارسال شد."
+  },
+  "payment": {
+    "auto_approved_admin_notification": "✅ فاکتور #{invoice_id} برای کاربر {customer_name} به صورت خودکار تایید شد."
+  },
+  "greeting": "سلام {first_name} عزیز!\n\n",
+  "bot_under_maintenance": "**🛠 ربات در حال تعمیر و به‌روزرسانی است**\n\nدر حال حاضر امکان پاسخگویی وجود ندارد. لطفاً کمی بعد دوباره تلاش کنید.\n\nاز شکیبایی شما سپاسگزاریم.",
+  "user_blocked": "**🚫 دسترسی شما مسدود شده است**\n\nدر صورت نیاز با پشتیبانی تماس بگیرید.",
+  "welcome_gift_message": "🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁\n\n🎉 *تبریک!*\n\n💰 *{amount} تومان*\nهدیه خوش‌آمدگویی به کیف پول شما اضافه شد!\n\n🎁🎁🎁🎁🎁🎁🎁🎁🎁🎁"
 }

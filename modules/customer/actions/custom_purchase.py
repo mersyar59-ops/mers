@@ -8,6 +8,7 @@ from shared import panel_utils
 from . import panel, service, guide
 from database.crud import volumetric_tier as crud_volumetric
 from database.crud import financial_setting as crud_financial
+from database.crud import discount_code as crud_discount
 from modules.payment.actions.creation import create_and_send_invoice
 from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_keyboard
 
@@ -20,7 +21,7 @@ from database.crud import panel_credential as crud_panel
 # ---
 LOGGER = logging.getLogger(__name__)
 
-SELECT_PANEL, ASK_USERNAME, ASK_VOLUME, ASK_DURATION, CONFIRM_PLAN = range(5)
+SELECT_PANEL, ASK_USERNAME, ASK_VOLUME, ASK_DURATION, CONFIRM_PLAN, ASK_DISCOUNT, GET_RECEIPT = range(7)
 MIN_VOLUME_GB, MAX_VOLUME_GB = 10, 120
 MIN_DURATION_DAYS, MAX_DURATION_DAYS = 15, 90
 USERNAME_PATTERN = r"^[a-zA-Z0-9_]{5,20}$"
@@ -225,16 +226,23 @@ async def get_volume_and_ask_for_duration(update: Update, context: ContextTypes.
 
 
 async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from database.crud import user_note as crud_user_note
+    
     duration_text = update.message.text.strip()
     try:
         duration = int(duration_text)
         if not (MIN_DURATION_DAYS <= duration <= MAX_DURATION_DAYS): raise ValueError
     except (ValueError, TypeError):
-        await update.message.reply_text(_("custom_purchase.duration_invalid", min_duration=MIN_DURATION_DAYS, max_duration=MAX_DURATION_DAYS), parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text(
+            _("custom_purchase.duration_invalid", min_duration=MIN_DURATION_DAYS, max_duration=MAX_DURATION_DAYS), 
+            parse_mode=ParseMode.MARKDOWN
+        )
         return ASK_DURATION
+    
     context.user_data['custom_plan']['duration'] = duration
     plan = context.user_data['custom_plan']
     
+    # Calculate price
     financial_settings = await crud_financial.load_financial_settings()
     tiers = await crud_volumetric.get_all_pricing_tiers()
     base_daily_price = financial_settings.base_daily_price or 0
@@ -254,60 +262,160 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
         data_fee += remaining_volume * last_tier_price
     raw_price = base_fee + data_fee
     total_price = round(raw_price / 5000) * 5000
+    
     context.user_data['custom_plan']['price'] = total_price
+    context.user_data['custom_plan']['original_price'] = total_price
+    context.user_data['custom_plan']['discount_code'] = None
+    context.user_data['custom_plan']['discount_amount'] = 0
+
+    # ✅ NEW: Save user_note before creating invoice
+    await crud_user_note.create_or_update_user_note(
+        marzban_username=plan['username'],
+        duration=plan['duration'],
+        data_limit_gb=plan['volume'],
+        price=total_price
+    )
+
+    # ✅ NEW: Prepare plan_details for invoice
+    plan_details = {
+        'username': plan['username'],
+        'volume': plan['volume'],
+        'duration': plan['duration'],
+        'price': total_price,
+        'original_price': total_price,
+        'invoice_type': 'NEW_USER_CUSTOM',
+        'panel_id': plan.get('panel_id')
+    }
     
-    text = _("custom_purchase.invoice_preview", 
-             username=plan['username'], 
-             volume=plan['volume'], 
-             duration=plan['duration'], 
-             price=total_price)
+    # Check for upgrade
+    upgrade_username = context.user_data.get('upgrade_username')
+    if upgrade_username:
+        plan_details['is_upgrade'] = True
+        plan_details['username'] = upgrade_username
+
+    # ✅ NEW: Store for discount flow
+    context.user_data['pending_plan_details'] = plan_details
+
+    # ✅ NEW: Show combined invoice with discount option
+    user_id = update.effective_user.id
+    await _send_combined_invoice(update, context, user_id, plan_details)
     
-    keyboard = [[InlineKeyboardButton(_("buttons.confirm_and_get_invoice"), callback_data="confirm_custom_plan"), CANCEL_BUTTON]]
-    await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    return CONFIRM_PLAN
+
+async def ask_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text(_("custom_purchase.ask_discount_code"), parse_mode=ParseMode.MARKDOWN)
+    return ASK_DISCOUNT
+
+
+async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    code = update.message.text.strip().upper()
+    user_id = update.effective_user.id
+    
+    plan_details = context.user_data.get('pending_plan_details', {})
+    original_price = plan_details.get('original_price', plan_details.get('price', 0))
+
+    is_valid, discount, error_msg = await crud_discount.validate_discount_code(code, user_id)
+
+    if not is_valid:
+        await update.message.reply_text(_("custom_purchase.discount_invalid"), parse_mode=ParseMode.MARKDOWN)
+        # Show invoice again without discount
+        await _send_combined_invoice(update, context, user_id, plan_details)
+        return CONFIRM_PLAN
+
+    final_price = await crud_discount.calculate_discount(original_price, discount)
+    discount_amount = original_price - final_price
+
+    # Update plan_details
+    plan_details['price'] = final_price
+    plan_details['discount_code'] = code
+    plan_details['discount_amount'] = discount_amount
+    context.user_data['pending_plan_details'] = plan_details
+    
+    # Also update custom_plan for generate_invoice
+    context.user_data['custom_plan']['price'] = final_price
+    context.user_data['custom_plan']['discount_code'] = code
+    context.user_data['custom_plan']['discount_amount'] = discount_amount
+
+    # Show updated invoice
+    await update.message.reply_text(_("custom_purchase.discount_applied"), parse_mode=ParseMode.MARKDOWN)
+    await _send_combined_invoice(update, context, user_id, plan_details)
+    
     return CONFIRM_PLAN
 
 
+async def _show_preview_again(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    plan = context.user_data.get('custom_plan', {})
+    original_price = plan.get('original_price', plan.get('price', 0))
+
+    text = _("custom_purchase.invoice_preview",
+             username=plan['username'],
+             volume=plan['volume'],
+             duration=plan['duration'],
+             price=original_price)
+
+    keyboard = [
+        [InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="apply_discount")],
+        [InlineKeyboardButton(_("buttons.confirm_and_get_invoice"), callback_data="confirm_custom_plan"), CANCEL_BUTTON]
+    ]
+    await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    return CONFIRM_PLAN
+
 async def generate_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from database.crud import user_note as crud_user_note # Import the necessary CRUD module
+    """Creates invoice in DB and asks for receipt photo directly - NO second invoice message."""
+    from database.crud import pending_invoice as crud_invoice
+    from shared.financial_utils import calculate_payment_details
     
     query = update.callback_query
-    await query.edit_message_text(_("customer_service.generating_invoice"))
+    await query.answer()
+    
     user_id = query.from_user.id
-    plan_details = context.user_data.get('custom_plan')
+    plan_details = context.user_data.get('pending_plan_details') or context.user_data.get('custom_plan')
     
     if not plan_details or 'price' not in plan_details:
         await query.edit_message_text(_("errors.plan_info_not_found"))
         return ConversationHandler.END
     
-    # Step 1: Save the chosen plan details to user_note BEFORE creating the invoice
-    await crud_user_note.create_or_update_user_note(
-        marzban_username=plan_details['username'],
-        duration=plan_details['duration'],
-        data_limit_gb=plan_details['volume'],
-        price=plan_details['price']
-    )
+    # Ensure invoice_type is set
+    if 'invoice_type' not in plan_details:
+        plan_details['invoice_type'] = 'NEW_USER_CUSTOM'
+    if 'panel_id' not in plan_details:
+        plan_details['panel_id'] = context.user_data.get('custom_plan', {}).get('panel_id')
     
-    # Step 2: Add the correct invoice_type for the approval process
-    plan_details['invoice_type'] = 'NEW_USER_CUSTOM'
-    plan_details['panel_id'] = context.user_data['custom_plan'].get('panel_id')
+    price = plan_details['price']
+    payment_info = await calculate_payment_details(user_id, price)
     
-    # ✅ چک کردن آیا این تمدید با پلن جدید است
-    upgrade_username = context.user_data.get('upgrade_username')
-    if upgrade_username:
-        plan_details['is_upgrade'] = True
-        plan_details['username'] = upgrade_username
+    # Create invoice in DB only (no message!)
+    invoice_obj = await crud_invoice.create_pending_invoice({
+        'user_id': user_id,
+        'plan_details': plan_details,
+        'price': price,
+        'from_wallet_amount': payment_info["paid_from_wallet"]
+    })
     
-    # Step 3: Delete the previous message and send the invoice
-    await query.message.delete()
-    invoice = await create_and_send_invoice(context, user_id, plan_details)
+    if not invoice_obj:
+        await query.edit_message_text(_("customer_service.system_error_retry"))
+        return ConversationHandler.END
     
-    if not invoice:
-        await context.bot.send_message(chat_id=user_id, text=_("customer_service.system_error_retry"))
+    LOGGER.info(f"Invoice #{invoice_obj.invoice_id} created for user {user_id}. Payable: {payment_info['payable_amount']}")
     
+    # Store invoice_id for receipt handling
+    context.user_data['invoice_id'] = invoice_obj.invoice_id
+    
+    # ✅ KEY: Edit existing message to ask for photo (NO new message!)
+    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_obj.invoice_id)
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data=CANCEL_CALLBACK_DATA)]
+    ])
+    
+    await query.edit_message_text(text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+    
+    
+    # Clear upgrade flag
     context.user_data.pop('upgrade_username', None)
-    context.user_data.clear()
-
-    return ConversationHandler.END
+    
+    return GET_RECEIPT
 
 
 
@@ -351,11 +459,15 @@ IGNORE_MAIN_MENU_FILTER = filters.TEXT & ~filters.COMMAND & ~filters.Regex(MAIN_
 custom_purchase_conv = ConversationHandler(
     entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.customer_shop.custom_volume_plan")}$'), start_custom_purchase)],
     states={
-        SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^cp_select_panel_\d+$')],  # ✅ اضافه شد
+        SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^cp_select_panel_\d+$')],
         ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_username_and_ask_volume)],
         ASK_VOLUME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_volume_and_ask_for_duration)],
         ASK_DURATION: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_duration_and_confirm)],
-        CONFIRM_PLAN: [CallbackQueryHandler(generate_invoice, pattern='^confirm_custom_plan$')],
+        CONFIRM_PLAN: [
+            CallbackQueryHandler(generate_invoice, pattern='^confirm_custom_plan$'),
+            CallbackQueryHandler(ask_discount_code, pattern='^apply_discount$'),
+        ],
+        ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, apply_discount_code)],
     },
     fallbacks=[
         CallbackQueryHandler(cancel_custom_purchase, pattern=f'^{CANCEL_CALLBACK_DATA}$'),
@@ -364,4 +476,94 @@ custom_purchase_conv = ConversationHandler(
     conversation_timeout=600,
 )
 
+async def _send_combined_invoice(
+    update: Update, 
+    context: ContextTypes.DEFAULT_TYPE, 
+    user_id: int, 
+    plan_details: dict,
+    message_to_edit=None
+):
+    """Send combined invoice with card info and discount option."""
+    from database.crud import financial_setting as crud_financial
+    from shared.financial_utils import calculate_payment_details
+    
+    financial_settings = await crud_financial.load_financial_settings()
+    price = plan_details['price']
+    original_price = plan_details.get('original_price', price)
+    discount_code = plan_details.get('discount_code')
+    discount_amount = plan_details.get('discount_amount', 0)
+    
+    # Calculate wallet deduction
+    payment_info = await calculate_payment_details(user_id, price)
+    payable_amount = payment_info["payable_amount"]
+    paid_from_wallet = payment_info["paid_from_wallet"]
+    
+    # Build invoice text
+    text = f"🧾 {_('custom_purchase.combined_invoice_title')}\n"
+    text += "➖➖➖➖➖➖➖➖➖➖\n\n"
+    
+    text += f"🔻 {_('custom_purchase.service_details_label')}\n"
+    text += f"👤 {_('custom_purchase.username_label')} `{plan_details['username']}`\n"
+    text += f"📦 {_('custom_purchase.volume_label')} *{plan_details['volume']} GB*\n"
+    text += f"⏳ {_('custom_purchase.duration_label')} *{plan_details['duration']} {_('custom_purchase.days')}*\n\n"
+    
+    text += f"💳 {_('custom_purchase.payment_details_label')}\n"
+    text += f"💰 {_('custom_purchase.total_price_label')} `{original_price:,.0f}` {_('custom_purchase.toman')}\n"
+    
+    if discount_code and discount_amount > 0:
+        text += f"🏷️ {_('custom_purchase.discount_label')} ({discount_code}): `-{discount_amount:,.0f}` {_('custom_purchase.toman')}\n"
+    
+    if paid_from_wallet > 0:
+        text += f"💸 {_('custom_purchase.wallet_deduction_label')} `-{paid_from_wallet:,.0f}` {_('custom_purchase.toman')}\n"
+    
+    text += "➖➖➖➖➖➖➖➖➖➖\n"
+    text += f"✅ {_('custom_purchase.payable_amount_label')} *{payable_amount:,.0f} {_('custom_purchase.toman')}*\n\n"
+    
+    if payable_amount > 0 and financial_settings.card_number:
+        text += f"👇 {_('custom_purchase.card_info_label')}\n"
+        text += f"▪️ {_('custom_purchase.card_number_label')} `{financial_settings.card_number}`\n"
+        text += f"▪️ {_('custom_purchase.card_holder_label')} *{financial_settings.card_holder}*\n\n"
+        text += f"{_('custom_purchase.send_receipt_prompt')}"
+    
+    # Build keyboard
+    keyboard_rows = []
+    
+    # Discount button (only if no discount applied yet)
+    if not discount_code:
+        keyboard_rows.append([
+            InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="apply_discount")
+        ])
+    
+    # Send receipt or pay with wallet
+    if payment_info["has_sufficient_funds"]:
+        keyboard_rows.append([
+            InlineKeyboardButton(
+                _("buttons.pay_with_wallet_full", price=f"{int(price):,}"), 
+                callback_data="confirm_custom_plan"
+            )
+        ])
+    else:
+        keyboard_rows.append([
+            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="confirm_custom_plan")
+        ])
+    
+    keyboard_rows.append([CANCEL_BUTTON])
+    keyboard = InlineKeyboardMarkup(keyboard_rows)
+    
+    # Send or edit message
+    if message_to_edit:
+        await message_to_edit.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+    else:
+        await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
 # --- END OF FILE modules/customer/actions/custom_purchase.py ---
+async def handle_receipt_in_custom(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handles receipt photo within custom purchase flow."""
+    from modules.customer.actions.receipt import handle_receipt_photo
+    await handle_receipt_photo(update, context)
+    return ConversationHandler.END
+
+
+async def warn_photo_required(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Warns user to send photo, not text."""
+    await update.message.reply_text(_("customer.receipt.invalid_input_warning"))
+    return GET_RECEIPT

@@ -12,6 +12,7 @@ from telegram.ext import (
 from telegram.constants import ParseMode
 
 from database.crud import unlimited_plan as crud_unlimited_plan
+from database.crud import discount_code as crud_discount
 from modules.payment.actions.creation import create_and_send_invoice
 from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_keyboard
 
@@ -30,7 +31,7 @@ from typing import Optional, Dict, Any
 from core.panel_api.marzban import MarzbanPanel
 from database.crud import panel_credential as crud_panel
 
-SELECT_PANEL, ASK_USERNAME, CHOOSE_PLAN, CONFIRM_UNLIMITED_PLAN = range(4)
+SELECT_PANEL, ASK_USERNAME, CHOOSE_PLAN, CONFIRM_UNLIMITED_PLAN, ASK_DISCOUNT, GET_RECEIPT = range(6)
 
 USERNAME_PATTERN = r"^[a-zA-Z0-9_]{5,20}$"
 CANCEL_CALLBACK_DATA = "cancel_unlimited_plan"
@@ -173,9 +174,13 @@ async def get_username_and_ask_plan(update: Update, context: ContextTypes.DEFAUL
     return CHOOSE_PLAN
 
 async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Shows combined invoice with card info directly."""
+    from database.crud import financial_setting as crud_financial
+    from shared.financial_utils import calculate_payment_details
+    
     query = update.callback_query
     await query.answer()
-    
+
     plan_id = int(query.data.split('_')[-1])
     plan = await crud_unlimited_plan.get_unlimited_plan_by_id(plan_id)
     if not plan or not plan.is_active:
@@ -183,44 +188,104 @@ async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_
         return ConversationHandler.END
 
     context.user_data['unlimited_plan'].update({
-        'plan_id': plan.id, 
+        'plan_id': plan.id,
         'plan_name': plan.plan_name,
-        'price': plan.price, 
+        'price': plan.price,
         'max_ips': plan.max_ips,
-        'duration_days': plan.duration_days  # ✅ جدید
+        'duration_days': plan.duration_days
     })
-    username = context.user_data['unlimited_plan']['username']
+    
+    context.user_data['unlimited_plan']['original_price'] = plan.price
+    context.user_data['unlimited_plan']['discount_code'] = None
+    context.user_data['unlimited_plan']['discount_amount'] = 0
+
+    # Show combined invoice
+    user_id = update.effective_user.id
+    await _send_combined_invoice_unlimited(query, context, user_id)
+    
+    return CONFIRM_UNLIMITED_PLAN
+async def ask_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Ask user to enter discount code."""
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text(_("custom_purchase.ask_discount_code"), parse_mode=ParseMode.MARKDOWN)
+    return ASK_DISCOUNT
+
+
+async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    code = update.message.text.strip().upper()
+    user_id = update.effective_user.id
+
+    plan_data = context.user_data.get('unlimited_plan', {})
+    original_price = plan_data.get('original_price', plan_data.get('price', 0))
+
+    is_valid, discount, error_msg = await crud_discount.validate_discount_code(code, user_id)
+
+    if not is_valid:
+        await update.message.reply_text(_("custom_purchase.discount_invalid"), parse_mode=ParseMode.MARKDOWN)
+        
+        # Create a mock query object for _send_combined_invoice_unlimited
+        class MockQuery:
+            async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
+                await update.message.reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
+        
+        await _send_combined_invoice_unlimited(MockQuery(), context, user_id)
+        return CONFIRM_UNLIMITED_PLAN
+
+    final_price = await crud_discount.calculate_discount(original_price, discount)
+    discount_amount = original_price - final_price
+
+    context.user_data['unlimited_plan']['price'] = final_price
+    context.user_data['unlimited_plan']['discount_code'] = code
+    context.user_data['unlimited_plan']['discount_amount'] = discount_amount
+
+    await update.message.reply_text(_("custom_purchase.discount_applied"), parse_mode=ParseMode.MARKDOWN)
+    
+    class MockQuery:
+        async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
+            await update.message.reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
+    
+    await _send_combined_invoice_unlimited(MockQuery(), context, user_id)
+    return CONFIRM_UNLIMITED_PLAN
+
+
+async def _show_unlimited_preview_again(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show preview again after invalid discount code."""
+    plan_data = context.user_data.get('unlimited_plan', {})
+    original_price = plan_data.get('original_price', plan_data.get('price', 0))
 
     text = _("unlimited_purchase.invoice_preview",
-             username=username,
-             plan_name=plan.plan_name,
-             max_ips=plan.max_ips,
-             price=f"{plan.price:,}")
-             
+             username=plan_data['username'],
+             plan_name=plan_data['plan_name'],
+             max_ips=plan_data['max_ips'],
+             price=f"{original_price:,}")
+
     keyboard = [
+        [InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="unlim_apply_discount")],
         [InlineKeyboardButton(_("buttons.confirm_and_get_invoice"), callback_data="unlim_confirm_final")],
         [_get_cancel_button()]
     ]
-    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
+    await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
     return CONFIRM_UNLIMITED_PLAN
 
 async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from database.crud import user_note as crud_user_note # Import the necessary CRUD module
+    """Creates invoice in DB and asks for receipt photo directly."""
+    from database.crud import user_note as crud_user_note
+    from database.crud import pending_invoice as crud_invoice
+    from shared.financial_utils import calculate_payment_details
 
     query = update.callback_query
-    await query.answer(_("customer_service.generating_invoice"))
-    
+    await query.answer()
+
     user_id = query.from_user.id
     plan_data = context.user_data.get('unlimited_plan')
     if not plan_data:
         await query.edit_message_text(_("errors.plan_info_not_found"))
         return ConversationHandler.END
 
-    # Step 1: Save the chosen plan details to user_note BEFORE creating the invoice
-    # For unlimited plans, duration is typically fixed (e.g., 30 days) and volume is 0
+    duration_days = plan_data.get('duration_days', 30)
 
-    duration_days = plan_data.get('duration_days', 30)  # ✅ از پلن بخون
-
+    # Save to user_note
     await crud_user_note.create_or_update_user_note(
         marzban_username=plan_data['username'],
         duration=duration_days,
@@ -228,11 +293,10 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
         price=plan_data['price']
     )
 
-    # Step 2: Prepare details for the invoice itself
-    # ✅ چک کردن آیا این تمدید با پلن جدید است
+    # Prepare plan_details
     upgrade_username = context.user_data.get('upgrade_username')
     
-    plan_details_for_invoice = {
+    plan_details = {
         "invoice_type": "NEW_USER_UNLIMITED",
         "username": upgrade_username if upgrade_username else plan_data['username'],
         "plan_id": plan_data['plan_id'],
@@ -243,19 +307,43 @@ async def generate_unlimited_invoice(update: Update, context: ContextTypes.DEFAU
         "duration": duration_days,
         "volume": 0,
         "plan_type": "unlimited",
-        "is_upgrade": True if upgrade_username else False
+        "is_upgrade": True if upgrade_username else False,
+        "discount_code": plan_data.get('discount_code'),
+        "discount_amount": plan_data.get('discount_amount', 0),
+        "original_price": plan_data.get('original_price', plan_data['price'])
     }
-    
-    # Step 3: Delete the previous message and send the invoice
-    await query.message.delete()
-    invoice = await create_and_send_invoice(context, user_id, plan_details_for_invoice)
 
-    if not invoice:
-        await context.bot.send_message(chat_id=user_id, text=_("customer_service.system_error_retry"))
-        
+    price = plan_data['price']
+    payment_info = await calculate_payment_details(user_id, price)
+
+    # Create invoice in DB only
+    invoice_obj = await crud_invoice.create_pending_invoice({
+        'user_id': user_id,
+        'plan_details': plan_details,
+        'price': price,
+        'from_wallet_amount': payment_info["paid_from_wallet"]
+    })
+
+    if not invoice_obj:
+        await query.edit_message_text(_("customer_service.system_error_retry"))
+        return ConversationHandler.END
+
+    LOGGER.info(f"Unlimited Invoice #{invoice_obj.invoice_id} created for user {user_id}.")
+
+    # Store invoice_id for receipt handling
+    context.user_data['invoice_id'] = invoice_obj.invoice_id
+
+    # Ask for photo directly
+    text_prompt = _("customer.receipt.photo_prompt_with_invoice", invoice_id=invoice_obj.invoice_id)
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data=CANCEL_CALLBACK_DATA)]
+    ])
+
+    await query.edit_message_text(text_prompt, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+
     context.user_data.pop('upgrade_username', None)
-    context.user_data.clear()
-    return ConversationHandler.END
+
+    return GET_RECEIPT
 
 async def cancel_unlimited_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from .panel import show_customer_panel
@@ -284,7 +372,11 @@ unlimited_purchase_conv = ConversationHandler(
         SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^unlim_select_panel_\d+$')],
         ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, get_username_and_ask_plan)],
         CHOOSE_PLAN: [CallbackQueryHandler(select_plan_and_confirm, pattern=r'^unlim_select_\d+$')],
-        CONFIRM_UNLIMITED_PLAN: [CallbackQueryHandler(generate_unlimited_invoice, pattern=r'^unlim_confirm_final$')],
+        CONFIRM_UNLIMITED_PLAN: [
+            CallbackQueryHandler(generate_unlimited_invoice, pattern=r'^unlim_confirm_final$'),
+            CallbackQueryHandler(ask_discount_code, pattern=r'^unlim_apply_discount$'),
+        ],
+        ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, apply_discount_code)],
     },
     fallbacks=[
         CallbackQueryHandler(cancel_unlimited_purchase, pattern=f'^{CANCEL_CALLBACK_DATA}$'),
@@ -293,3 +385,90 @@ unlimited_purchase_conv = ConversationHandler(
     conversation_timeout=600,
 )
 # --- END OF FILE modules/customer/actions/unlimited_purchase.py ---
+
+async def _send_combined_invoice_unlimited(
+    query,
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id: int
+):
+    """Send combined invoice with card info and discount option for unlimited plans."""
+    from database.crud import financial_setting as crud_financial
+    from shared.financial_utils import calculate_payment_details
+    
+    plan_data = context.user_data.get('unlimited_plan', {})
+    financial_settings = await crud_financial.load_financial_settings()
+    
+    price = plan_data['price']
+    original_price = plan_data.get('original_price', price)
+    discount_code = plan_data.get('discount_code')
+    discount_amount = plan_data.get('discount_amount', 0)
+    username = plan_data['username']
+    
+    # Calculate wallet deduction
+    payment_info = await calculate_payment_details(user_id, price)
+    payable_amount = payment_info["payable_amount"]
+    paid_from_wallet = payment_info["paid_from_wallet"]
+    
+    # Build invoice text
+    text = f"🧾 {_('unlimited_purchase.combined_invoice_title')}\n"
+    text += "➖➖➖➖➖➖➖➖➖➖\n\n"
+    
+    text += f"🔻 {_('unlimited_purchase.service_details_label')}\n"
+    text += f"👤 {_('unlimited_purchase.username_label')} <code>{username}</code>\n"
+    text += f"📦 {_('unlimited_purchase.plan_label')} <b>{plan_data['plan_name']}</b>\n"
+    text += f"📱 {_('unlimited_purchase.max_devices_label')} <b>{plan_data['max_ips']}</b>\n\n"
+    
+    text += f"💳 {_('unlimited_purchase.payment_details_label')}\n"
+    text += f"💰 {_('unlimited_purchase.total_price_label')} <code>{original_price:,.0f}</code> {_('unlimited_purchase.toman')}\n"
+    
+    if discount_code and discount_amount > 0:
+        text += f"🏷️ {_('unlimited_purchase.discount_label')} ({discount_code}): <code>-{discount_amount:,.0f}</code> {_('unlimited_purchase.toman')}\n"
+    
+    if paid_from_wallet > 0:
+        text += f"💸 {_('unlimited_purchase.wallet_deduction_label')} <code>-{paid_from_wallet:,.0f}</code> {_('unlimited_purchase.toman')}\n"
+    
+    text += "➖➖➖➖➖➖➖➖➖➖\n"
+    text += f"✅ {_('unlimited_purchase.payable_amount_label')} <b>{payable_amount:,.0f} {_('unlimited_purchase.toman')}</b>\n\n"
+    
+    if payable_amount > 0 and financial_settings.card_number:
+        text += f"👇 {_('unlimited_purchase.card_info_label')}\n"
+        text += f"▪️ {_('unlimited_purchase.card_number_label')} <code>{financial_settings.card_number}</code>\n"
+        text += f"▪️ {_('unlimited_purchase.card_holder_label')} <b>{financial_settings.card_holder}</b>\n\n"
+        text += f"{_('unlimited_purchase.send_receipt_prompt')}"
+    
+    # Build keyboard
+    keyboard_rows = []
+    
+    if not discount_code:
+        keyboard_rows.append([
+            InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="unlim_apply_discount")
+        ])
+    
+    if payment_info["has_sufficient_funds"]:
+        keyboard_rows.append([
+            InlineKeyboardButton(
+                _("buttons.pay_with_wallet_full", price=f"{int(price):,}"),
+                callback_data="unlim_confirm_final"
+            )
+        ])
+    else:
+        keyboard_rows.append([
+            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="unlim_confirm_final")
+        ])
+    
+    keyboard_rows.append([_get_cancel_button()])
+    keyboard = InlineKeyboardMarkup(keyboard_rows)
+    
+    await query.edit_message_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+
+async def handle_receipt_in_unlimited(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handles receipt photo within unlimited purchase flow."""
+    from modules.customer.actions.receipt import handle_receipt_photo
+    await handle_receipt_photo(update, context)
+    return ConversationHandler.END
+
+
+async def warn_photo_required_unlimited(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Warns user to send photo, not text."""
+    await update.message.reply_text(_("customer.receipt.invalid_input_warning"))
+    return GET_RECEIPT

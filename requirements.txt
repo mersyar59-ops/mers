@@ -29,3 +29,4 @@ PyMySQL
 APScheduler>=3.10.0
 
 aiohttp
+jdatetime

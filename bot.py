@@ -1,4 +1,4 @@
-﻿# FILE: bot.py (UPDATED WITH APScheduler)
+# FILE: bot.py (UPDATED WITH APScheduler)
 
 import logging
 import logging.handlers

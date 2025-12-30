@@ -19,7 +19,8 @@ from .actions import (
     volumetric_plans_admin, 
     wallet_admin, 
     balance_management,
-    gift
+    gift,
+    discount
 )
 from shared.callbacks import show_coming_soon
 from shared.auth import get_admin_fallbacks
@@ -36,6 +37,18 @@ def register(application: Application):
     
     # We use main_menu_fallback as the universal cancel command handler
     cancel_fallback = [CommandHandler('cancel', main_menu_fallback)]
+
+        # We use main_menu_fallback as the universal cancel command handler
+    cancel_fallback = [CommandHandler('cancel', main_menu_fallback)]
+
+    # Discount codes
+    discount.add_discount_conv.fallbacks.extend(cancel_fallback)
+    application.add_handler(discount.add_discount_conv)
+    application.add_handler(CallbackQueryHandler(discount.show_discount_menu, pattern=r'^show_discount_menu$'))
+    application.add_handler(CallbackQueryHandler(discount.show_discount_details, pattern=r'^discount_details_'))
+    application.add_handler(CallbackQueryHandler(discount.toggle_discount, pattern=r'^discount_toggle_'))
+    application.add_handler(CallbackQueryHandler(discount.delete_discount_confirm, pattern=r'^discount_delete_[^c]'))
+    application.add_handler(CallbackQueryHandler(discount.delete_discount_execute, pattern=r'^discount_delete_confirm_'))
 
     # --- Attaching fallbacks to imported ConversationHandlers ---
     # These handlers were defined in other files with fallbacks=[]

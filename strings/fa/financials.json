@@ -42,7 +42,8 @@
     "button_cancel_edit": "❌ انصراف و بازگشت",
     "button_balance_management": "👤 مدیریت موجودی",
     "back_to_main_settings_text": "به بخش «تنظیمات و ابزارها» بازگشتید.",
-    "button_gift_management": "🎁 مدیریت هدیه"
+    "button_gift_management": "🎁 مدیریت هدیه",
+    "button_discount_codes": "🏷️ کدهای تخفیف"
   },
   "financials_unlimited": {
     "menu_title": "💎 *مدیریت پلن‌های نامحدود*\n\n",
@@ -277,5 +278,88 @@
     "universal_gift_success_admin": "✅ عملیات با موفقیت انجام شد. مبلغ مورد نظر به کیف پول {count} کاربر اضافه گردید.\n\nارسال پیام اطلاع‌رسانی به کاربران در پس‌زمینه آغاز شد.",
     "no_users_found": "هیچ کاربری برای دریافت هدیه یافت نشد.",
     "universal_gift_user_notification": "🎁 شما یک هدیه از طرف مدیریت دریافت کردید!\n\nمبلغ {amount} تومان به کیف پول شما اضافه شد."
+  },
+    
+  "financials_discount": {
+    "menu_title": "🏷️ *مدیریت کدهای تخفیف*\n\n",
+    "no_codes_found": "هیچ کد تخفیفی یافت نشد.",
+    "codes_list_title": "لیست کدهای تخفیف:",
+    "code_list_item": "{status_icon} `{code}` - {type_text} {value} - استفاده: {used}/{max}",
+    "type_percent": "درصد",
+    "type_fixed": "تومان",
+    "unlimited_uses": "∞",
+    "button_add_new": "➕ افزودن کد جدید",
+    "button_back": "🔙 بازگشت",
+    "button_toggle": "فعال/غیرفعال",
+    "button_delete": "🗑️ حذف",
+    "button_view_details": "📋 جزئیات",
+
+    "add_step1_ask_code": "مرحله ۱ از ۵: لطفاً **کد تخفیف** را وارد کنید (بدون فاصله، انگلیسی):\n\nمثال: `NEWYEAR50`",
+    "invalid_code_format": "❌ کد نامعتبر است. فقط حروف انگلیسی و اعداد مجاز است.",
+    "code_already_exists": "❌ این کد قبلاً وجود دارد.",
+    "code_saved": "✅ کد: `{code}`\n\n",
+
+    "add_step2_ask_type": "مرحله ۲ از ۵: نوع تخفیف را انتخاب کنید:",
+    "button_type_percent": "📊 درصدی",
+    "button_type_fixed": "💵 مبلغ ثابت",
+    "type_saved": "✅ نوع: *{type}*\n\n",
+
+    "add_step3_ask_value": "مرحله ۳ از ۵: مقدار تخفیف را وارد کنید:\n\n{hint}",
+    "hint_percent": "عدد بین ۱ تا ۱۰۰ (درصد)",
+    "hint_fixed": "مبلغ به تومان",
+    "invalid_percent": "❌ درصد باید بین ۱ تا ۱۰۰ باشد.",
+    "invalid_value": "❌ مقدار نامعتبر است. لطفاً یک عدد مثبت وارد کنید.",
+    "value_saved": "✅ مقدار: *{value}*\n\n",
+
+    "add_step4_ask_max_uses": "مرحله ۴ از ۵: حداکثر تعداد استفاده را وارد کنید:\n\nبرای نامحدود عدد `0` را وارد کنید.",
+    "invalid_max_uses": "❌ عدد نامعتبر است.",
+    "max_uses_saved": "✅ حداکثر استفاده: *{max}*\n\n",
+
+    "add_step5_ask_expiry": "مرحله ۵ از ۵: تاریخ انقضا را وارد کنید:\n\nفرمت: `1404/01/15`\n\nبرای بدون انقضا عدد `0` را وارد کنید.",
+    "invalid_date_format": "❌ فرمت تاریخ نامعتبر است. مثال: `1404/01/15`",
+    "expiry_saved": "✅ انقضا: *{expiry}*\n\n",
+    "no_expiry": "بدون انقضا",
+
+    "confirm_title": "📋 *تایید کد تخفیف جدید*\n\n",
+    "confirm_code": "▫️ کد: `{code}`\n",
+    "confirm_type": "▫️ نوع: *{type}*\n",
+    "confirm_value": "▫️ مقدار: *{value}*\n",
+    "confirm_max_uses": "▫️ حداکثر استفاده: *{max}*\n",
+    "confirm_expiry": "▫️ انقضا: *{expiry}*\n\n",
+    "confirm_question": "آیا اطلاعات فوق را تایید می‌کنید؟",
+    "button_confirm": "✅ تایید و ذخیره",
+    "button_cancel": "❌ لغو",
+
+    "add_success": "✅ کد تخفیف با موفقیت ایجاد شد.",
+    "add_cancelled": "عملیات لغو شد.",
+    "add_error": "❌ خطا در ایجاد کد تخفیف.",
+
+    "delete_confirm": "⚠️ آیا از حذف کد `{code}` مطمئن هستید؟",
+    "button_confirm_delete": "✅ بله، حذف کن",
+    "delete_success": "✅ کد تخفیف حذف شد.",
+    "delete_error": "❌ خطا در حذف کد تخفیف.",
+
+    "toggle_success_activated": "✅ کد `{code}` فعال شد.",
+    "toggle_success_deactivated": "✅ کد `{code}` غیرفعال شد.",
+
+    "details_title": "📋 *جزئیات کد تخفیف*\n\n",
+    "details_code": "▫️ کد: `{code}`\n",
+    "details_status": "▫️ وضعیت: {status}\n",
+    "details_type": "▫️ نوع: {type}\n",
+    "details_value": "▫️ مقدار: {value}\n",
+    "details_used": "▫️ استفاده شده: {used} بار\n",
+    "details_max_uses": "▫️ حداکثر استفاده: {max}\n",
+    "details_expiry": "▫️ انقضا: {expiry}\n",
+    "details_specific_user": "▫️ مختص کاربر: {user}\n",
+    "details_created": "▫️ تاریخ ساخت: {date}",
+    "status_active": "✅ فعال",
+    "status_inactive": "❌ غیرفعال",
+
+    "customer_invalid_code": "❌ کد تخفیف نامعتبر است.",
+    "customer_code_expired": "❌ کد تخفیف منقضی شده است.",
+    "customer_code_used_up": "❌ ظرفیت استفاده از این کد تمام شده.",
+    "customer_code_not_for_you": "❌ این کد تخفیف برای شما نیست.",
+    "customer_code_applied": "✅ کد تخفیف اعمال شد!\n\nتخفیف: {discount}\nقیمت نهایی: {final_price} تومان"
   }
+
 }
