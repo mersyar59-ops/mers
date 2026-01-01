@@ -9,7 +9,7 @@ from shared.auth import admin_only_conv, admin_only
 from shared.keyboards import get_settings_and_tools_keyboard, get_helper_tools_keyboard
 from .actions import (
     start_bot_settings, toggle_maintenance_mode, toggle_log_channel, show_settings_and_tools_menu,
-    toggle_auto_confirm,
+    toggle_auto_confirm, toggle_discount_code,
     prompt_for_channel_id, process_channel_id, MENU_STATE, SET_CHANNEL_ID,
     toggle_forced_join_status, prompt_for_forced_join_channel, process_forced_join_channel,
     GET_FORCED_JOIN_CHANNEL,
@@ -46,6 +46,7 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(toggle_forced_join_status, pattern=r'^toggle_forced_join_'),
                 CallbackQueryHandler(toggle_auto_confirm, pattern=r'^toggle_auto_confirm_'),
                 CallbackQueryHandler(toggle_sub_creation, pattern=r'^toggle_sub_creation_'),
+                CallbackQueryHandler(toggle_discount_code, pattern=r'^toggle_discount_'),
             ]
         },
         fallbacks=[

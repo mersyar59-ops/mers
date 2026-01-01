@@ -83,6 +83,11 @@ async def _build_and_send_main_settings_menu(update: Update, context: ContextTyp
     sub_creation_callback = "toggle_sub_creation_disable" if is_sub_creation_active else "toggle_sub_creation_enable"
     # ----------------------------------
 
+    # --- بخش جدید: دکمه کد تخفیف ---
+    is_discount_enabled = bot_settings.get('is_discount_enabled', True)
+    discount_btn_text = _("bot_settings.status_active") if is_discount_enabled else _("bot_settings.status_inactive")
+    discount_callback = "toggle_discount_disable" if is_discount_enabled else "toggle_discount_enable"
+    # ----------------------------------
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     keyboard = [
         [InlineKeyboardButton(maintenance_btn_text, callback_data=maintenance_callback), InlineKeyboardButton(_("bot_settings.label_bot_status"), callback_data="noop")],
@@ -94,6 +99,7 @@ async def _build_and_send_main_settings_menu(update: Update, context: ContextTyp
         [InlineKeyboardButton(log_channel_btn_text, callback_data=log_channel_callback), InlineKeyboardButton(_("bot_settings.label_log_channel"), callback_data="noop")],
         [InlineKeyboardButton(forced_join_btn_text, callback_data=forced_join_callback), InlineKeyboardButton(_("bot_settings.label_forced_join"), callback_data="noop")],
         [InlineKeyboardButton(auto_confirm_btn_text, callback_data=auto_confirm_callback), InlineKeyboardButton(_("bot_settings.label_auto_confirm"), callback_data="noop")],
+        [InlineKeyboardButton(discount_btn_text, callback_data=discount_callback), InlineKeyboardButton(_("bot_settings.label_discount_code"), callback_data="noop")],
         [InlineKeyboardButton(_("bot_settings.button_back_to_tools"), callback_data="bot_status_back")]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -434,6 +440,17 @@ async def toggle_sub_creation(update: Update, context: ContextTypes.DEFAULT_TYPE
     return MENU_STATE
 
 # ============ BOT TEXTS SETTINGS ============
+async def toggle_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Toggles the discount code feature."""
+    query = update.callback_query
+    new_status = (query.data == "toggle_discount_enable")
+
+    await crud_bot_setting.save_bot_settings({"is_discount_enabled": new_status})
+    feedback = _("bot_settings.feedback_discount_enabled") if new_status else _("bot_settings.feedback_discount_disabled")
+    await query.answer(feedback, show_alert=True)
+
+    await _build_and_send_main_settings_menu(update, context)
+    return MENU_STATE
 
 GET_START_TEXT = 30
 GET_GIFT_TEXT = 31

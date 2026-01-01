@@ -30,6 +30,10 @@
   "feedback_sub_creation_enabled": "✅ قابلیت ساخت اشتراک برای پشتیبانی فعال شد.",
   "feedback_sub_creation_disabled": "⛔ قابلیت ساخت اشتراک برای پشتیبانی غیرفعال شد.",
 
+  "label_discount_code": "🏷️ کد تخفیف",
+  "feedback_discount_enabled": "✅ کد تخفیف فعال شد",
+  "feedback_discount_disabled": "❌ کد تخفیف غیرفعال شد",
+
   "feedback_wallet_enabled": "✅ سیستم کیف پول با موفقیت فعال شد.",
   "feedback_wallet_disabled": "❌ سیستم کیف پول غیرفعال شد.",
   "label_test_account_status": "📡 وضعیت اکانت تست",

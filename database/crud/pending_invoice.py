@@ -76,5 +76,20 @@ async def expire_old_pending_invoices() -> int:
             await session.rollback()
             LOGGER.error(f"Failed to expire old pending invoices: {e}", exc_info=True)
             return 0
-
+async def update_invoice_price(invoice_id: int, new_price: float) -> bool:
+    """Updates the price of a pending invoice."""
+    async with get_session() as session:
+        try:
+            result = await session.execute(
+                select(PendingInvoice).where(PendingInvoice.invoice_id == invoice_id)
+            )
+            invoice = result.scalar_one_or_none()
+            if invoice:
+                invoice.price = new_price
+                await session.commit()
+                return True
+            return False
+        except Exception as e:
+            LOGGER.error(f"Error updating invoice price: {e}")
+            return False
 # --- END OF FILE database/crud/pending_invoice.py ---

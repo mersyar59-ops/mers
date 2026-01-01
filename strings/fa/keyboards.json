@@ -25,7 +25,7 @@
     "delete_cancel": "❌ خیر, منصرف شدم",
     "confirm_delete_admin": "✅ تایید حذف",
     "confirm_and_get_invoice": "✅ تایید و دریافت فاکتور",
-    "apply_discount_code": "🏷️ کد تخفیف",
+    "apply_discount_code": "🏷️ کد تخفیف دارم",
     "cancel": "❌ لغو",
     "confirm_purchase_request": "✅ بله، درخواست را ارسال کن",
     "back_to_shop_menu": "❌ خیر، بازگشت به فروشگاه",
@@ -42,7 +42,8 @@
     "auto_renew_inactive": "🔄 تمدید خودکار: غیرفعال",
     "cancel_and_back_to_shop": "✖️ انصراف و بازگشت به فروشگاه",
         "send_receipt": "📤 ارسال رسید پرداخت",
-    "pay_with_wallet_full": "💰 پرداخت با کیف پول ({price} تومان)"
+    "pay_with_wallet_full": "💰 پرداخت با کیف پول ({price} تومان)",
+    "back_to_menu": "🔙 بازگشت به منو"
   },
   "admin_main_menu": {
     "manage_users": "👤 مدیریت کاربران",
@@ -206,6 +207,6 @@
     "open_tickets": "📩 تیکت‌های باز",
     "add_admin": "➕ افزودن ادمین",
     "send_message": "✉️ ارسال پیام به کاربر"
-  },
-  "apply_discount_code": " کد تخفیف دارم"
+  }
+
 }

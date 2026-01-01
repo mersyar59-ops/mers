@@ -13,6 +13,7 @@ from telegram.constants import ParseMode
 
 from database.crud import unlimited_plan as crud_unlimited_plan
 from database.crud import discount_code as crud_discount
+from database.crud import bot_setting as crud_bot_setting
 from modules.payment.actions.creation import create_and_send_invoice
 from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_keyboard
 
@@ -258,36 +259,85 @@ async def ask_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     """Ask user to enter discount code."""
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text(_("custom_purchase.ask_discount_code"), parse_mode=ParseMode.MARKDOWN)
+    
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("buttons.cancel"), callback_data="cancel_discount_input")]
+    ])
+    
+    await query.edit_message_text(
+        _("custom_purchase.ask_discount_code"), 
+        reply_markup=keyboard,
+        parse_mode=ParseMode.MARKDOWN
+    )
     return ASK_DISCOUNT
-
+async def cancel_discount_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Cancel discount input and show invoice again."""
+    query = update.callback_query
+    await query.answer()
+    
+    user_id = update.effective_user.id
+    plan_details = context.user_data.get('pending_plan_details', {})
+    invoice_id = context.user_data.get('invoice_id')
+    
+    if not plan_details or not invoice_id:
+        await query.edit_message_text(_("errors.plan_info_not_found"))
+        return ConversationHandler.END
+    
+    from shared.financial_utils import calculate_payment_details
+    payment_info = await calculate_payment_details(user_id, plan_details['price'])
+    
+    # Show invoice again
+    await _send_combined_invoice_unlimited(query, context, user_id, plan_details, invoice_id, payment_info)
+    
+    return CONFIRM_UNLIMITED_PLAN
 
 async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.financial_utils import calculate_payment_details
+    from database.crud import pending_invoice as crud_invoice
+    
     code = update.message.text.strip().upper()
     user_id = update.effective_user.id
 
     plan_data = context.user_data.get('unlimited_plan', {})
+    plan_details = context.user_data.get('pending_plan_details', {})
     original_price = plan_data.get('original_price', plan_data.get('price', 0))
+    invoice_id = context.user_data.get('invoice_id')
 
     is_valid, discount, error_msg = await crud_discount.validate_discount_code(code, user_id)
 
     if not is_valid:
         await update.message.reply_text(_("custom_purchase.discount_invalid"), parse_mode=ParseMode.MARKDOWN)
         
-        # Create a mock query object for _send_combined_invoice_unlimited
+        # Recalculate payment_info and show invoice again
+        payment_info = await calculate_payment_details(user_id, original_price)
+        
         class MockQuery:
             async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
                 await update.message.reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
         
-        await _send_combined_invoice_unlimited(MockQuery(), context, user_id)
+        await _send_combined_invoice_unlimited(MockQuery(), context, user_id, plan_details, invoice_id, payment_info)
         return CONFIRM_UNLIMITED_PLAN
 
     final_price = await crud_discount.calculate_discount(original_price, discount)
     discount_amount = original_price - final_price
 
+    # Update plan_data
     context.user_data['unlimited_plan']['price'] = final_price
     context.user_data['unlimited_plan']['discount_code'] = code
     context.user_data['unlimited_plan']['discount_amount'] = discount_amount
+
+    # Update plan_details
+    plan_details['price'] = final_price
+    plan_details['discount_code'] = code
+    plan_details['discount_amount'] = discount_amount
+    context.user_data['pending_plan_details'] = plan_details
+
+    # ✅ Update invoice in DB with new price
+    if invoice_id:
+        await crud_invoice.update_invoice_price(invoice_id, final_price)
+
+    # Recalculate payment_info with new price
+    payment_info = await calculate_payment_details(user_id, final_price)
 
     await update.message.reply_text(_("custom_purchase.discount_applied"), parse_mode=ParseMode.MARKDOWN)
     
@@ -295,7 +345,8 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
         async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
             await update.message.reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
     
-    await _send_combined_invoice_unlimited(MockQuery(), context, user_id)
+    await _send_combined_invoice_unlimited(MockQuery(), context, user_id, plan_details, invoice_id, payment_info)
+    
     return CONFIRM_UNLIMITED_PLAN
 
 
@@ -374,7 +425,10 @@ unlimited_purchase_conv = ConversationHandler(
             CallbackQueryHandler(generate_unlimited_invoice, pattern=r'^unlim_confirm_final$'),
             CallbackQueryHandler(ask_discount_code, pattern=r'^unlim_apply_discount$'),
         ],
-        ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, apply_discount_code)],
+        ASK_DISCOUNT: [
+            MessageHandler(IGNORE_MAIN_MENU_FILTER, apply_discount_code),
+            CallbackQueryHandler(cancel_discount_input, pattern=r'^cancel_discount_input$'),
+        ],
     },
     fallbacks=[
         CallbackQueryHandler(cancel_unlimited_purchase, pattern=f'^{CANCEL_CALLBACK_DATA}$'),
@@ -437,25 +491,28 @@ async def _send_combined_invoice_unlimited(
     
     # Build keyboard
     keyboard_rows = []
-    
-    if not discount_code:
+
+    # Discount button (only if enabled)
+    bot_settings = await crud_bot_setting.load_bot_settings()
+    is_discount_enabled = bot_settings.get('is_discount_enabled', True)
+    if is_discount_enabled and not discount_code:
         keyboard_rows.append([
             InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="unlim_apply_discount")
         ])
-    
-    # ✅ FIX: Correct callback for wallet payment
+
+    # Payment button
     if payment_info["has_sufficient_funds"]:
         keyboard_rows.append([
             InlineKeyboardButton(
                 _("buttons.pay_with_wallet_full", price=f"{int(price):,}"),
-                callback_data=f"wallet_pay_{invoice_id}"  # ✅ CORRECT CALLBACK
+                callback_data=f"wallet_pay_{invoice_id}"
             )
         ])
     else:
         keyboard_rows.append([
             InlineKeyboardButton(_("buttons.send_receipt"), callback_data="unlim_send_receipt_now")
         ])
-    
+
     keyboard_rows.append([_get_cancel_button()])
     keyboard = InlineKeyboardMarkup(keyboard_rows)
     

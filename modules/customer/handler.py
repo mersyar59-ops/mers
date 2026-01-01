@@ -173,9 +173,11 @@ def register(app: Application):
                 CallbackQueryHandler(custom_purchase_actions.generate_invoice, pattern='^send_receipt_now$'),
                 CallbackQueryHandler(custom_purchase_actions.ask_discount_code, pattern='^apply_discount$'),
             ],
-            custom_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.apply_discount_code)],
-            custom_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.apply_discount_code)],
-            # ✅ NEW STATE for receipt photo
+            custom_purchase_actions.ASK_DISCOUNT: [
+                MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.apply_discount_code),
+                CallbackQueryHandler(custom_purchase_actions.cancel_discount_input, pattern=r'^cancel_discount_input$'),
+            ],
+            # ✅ GET_RECEIPT state for photo upload
             custom_purchase_actions.GET_RECEIPT: [
                 MessageHandler(filters.PHOTO & ~filters.COMMAND, custom_purchase_actions.handle_receipt_in_custom),
                 MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.warn_photo_required)
@@ -202,24 +204,28 @@ def register(app: Application):
                 pattern=r'^shop_unlimited_volume$'
             )
         ],
-        states={
-            # ✨ NEW STATE ADDED
-            unlimited_purchase_actions.SELECT_PANEL: [
-                CallbackQueryHandler(unlimited_purchase_actions.select_panel_and_ask_username, pattern=r'^unlim_select_panel_')
-            ],
-            unlimited_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.get_username_and_ask_plan)],
-            unlimited_purchase_actions.CHOOSE_PLAN: [CallbackQueryHandler(unlimited_purchase_actions.select_plan_and_confirm, pattern=r'^unlim_select_')],
-            unlimited_purchase_actions.CONFIRM_UNLIMITED_PLAN: [
+    states={
+        # ✨ NEW STATE ADDED
+        unlimited_purchase_actions.SELECT_PANEL: [
+            CallbackQueryHandler(unlimited_purchase_actions.select_panel_and_ask_username, pattern=r'^unlim_select_panel_')
+        ],
+        unlimited_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.get_username_and_ask_plan)],
+        unlimited_purchase_actions.CHOOSE_PLAN: [CallbackQueryHandler(unlimited_purchase_actions.select_plan_and_confirm, pattern=r'^unlim_select_')],
+        unlimited_purchase_actions.CONFIRM_UNLIMITED_PLAN: [
             CallbackQueryHandler(unlimited_purchase_actions.generate_unlimited_invoice, pattern=r'^unlim_send_receipt_now$'),
             CallbackQueryHandler(unlimited_purchase_actions.ask_discount_code, pattern=r'^unlim_apply_discount$'),
-            ],
-            unlimited_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.apply_discount_code)],
-            unlimited_purchase_actions.ASK_DISCOUNT: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.apply_discount_code)],
-            # ✅ NEW STATE
-            unlimited_purchase_actions.GET_RECEIPT: [
-                MessageHandler(filters.PHOTO & ~filters.COMMAND, unlimited_purchase_actions.handle_receipt_in_unlimited),
-                MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.warn_photo_required_unlimited)
-            ],
+            CallbackQueryHandler(unlimited_purchase_actions.cancel_unlimited_purchase, pattern=r'^cancel_unlimited_plan$'),  # ✅ NEW
+        ],
+        unlimited_purchase_actions.ASK_DISCOUNT: [
+            MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.apply_discount_code),
+            CallbackQueryHandler(unlimited_purchase_actions.cancel_discount_input, pattern=r'^cancel_discount_input$'),
+        ],
+        # ✅ NEW STATE
+        unlimited_purchase_actions.GET_RECEIPT: [
+            MessageHandler(filters.PHOTO & ~filters.COMMAND, unlimited_purchase_actions.handle_receipt_in_unlimited),
+            MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.warn_photo_required_unlimited)
+        ],
+        
         },
         fallbacks=[
             CallbackQueryHandler(unlimited_purchase_actions.cancel_unlimited_purchase, pattern=f'^{unlimited_purchase_actions.CANCEL_CALLBACK_DATA}$'),

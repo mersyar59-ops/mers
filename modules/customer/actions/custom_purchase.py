@@ -9,6 +9,7 @@ from . import panel, service, guide
 from database.crud import volumetric_tier as crud_volumetric
 from database.crud import financial_setting as crud_financial
 from database.crud import discount_code as crud_discount
+from database.crud import bot_setting as crud_bot_setting
 from modules.payment.actions.creation import create_and_send_invoice
 from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_keyboard
 
@@ -318,25 +319,46 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
     return CONFIRM_PLAN
 
 async def ask_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Ask user to enter discount code."""
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text(_("custom_purchase.ask_discount_code"), parse_mode=ParseMode.MARKDOWN)
+    
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("buttons.cancel"), callback_data="cancel_discount_input")]
+    ])
+    
+    await query.edit_message_text(
+        _("custom_purchase.ask_discount_code"), 
+        reply_markup=keyboard,
+        parse_mode=ParseMode.MARKDOWN
+    )
     return ASK_DISCOUNT
 
 
 async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.financial_utils import calculate_payment_details
+    from database.crud import pending_invoice as crud_invoice
+    
     code = update.message.text.strip().upper()
     user_id = update.effective_user.id
     
     plan_details = context.user_data.get('pending_plan_details', {})
     original_price = plan_details.get('original_price', plan_details.get('price', 0))
+    invoice_id = context.user_data.get('invoice_id')
 
     is_valid, discount, error_msg = await crud_discount.validate_discount_code(code, user_id)
 
     if not is_valid:
         await update.message.reply_text(_("custom_purchase.discount_invalid"), parse_mode=ParseMode.MARKDOWN)
-        # Show invoice again without discount
-        await _send_combined_invoice(update, context, user_id, plan_details)
+        
+        # Recalculate payment_info and show invoice again
+        payment_info = await calculate_payment_details(user_id, original_price)
+        
+        # Send as new message (can't edit from text message)
+        class MockUpdate:
+            message = update.message
+        
+        await _send_combined_invoice(MockUpdate(), context, user_id, plan_details, invoice_id, payment_info)
         return CONFIRM_PLAN
 
     final_price = await crud_discount.calculate_discount(original_price, discount)
@@ -348,18 +370,48 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
     plan_details['discount_amount'] = discount_amount
     context.user_data['pending_plan_details'] = plan_details
     
-    # Also update custom_plan for generate_invoice
+    # Also update custom_plan
     context.user_data['custom_plan']['price'] = final_price
     context.user_data['custom_plan']['discount_code'] = code
     context.user_data['custom_plan']['discount_amount'] = discount_amount
 
-    # Show updated invoice
+    # ✅ Update invoice in DB with new price
+    if invoice_id:
+        await crud_invoice.update_invoice_price(invoice_id, final_price)
+
+    # Recalculate payment_info with new price
+    payment_info = await calculate_payment_details(user_id, final_price)
+
     await update.message.reply_text(_("custom_purchase.discount_applied"), parse_mode=ParseMode.MARKDOWN)
-    await _send_combined_invoice(update, context, user_id, plan_details)
+    
+    # Send updated invoice
+    class MockUpdate:
+        message = update.message
+    
+    await _send_combined_invoice(MockUpdate(), context, user_id, plan_details, invoice_id, payment_info)
     
     return CONFIRM_PLAN
 
+async def cancel_discount_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Cancel discount input and show invoice again."""
+    query = update.callback_query
+    await query.answer()
 
+    user_id = update.effective_user.id
+    plan_details = context.user_data.get('pending_plan_details', {})
+    invoice_id = context.user_data.get('invoice_id')
+
+    if not plan_details or not invoice_id:
+        await query.edit_message_text(_("errors.plan_info_not_found"))
+        return ConversationHandler.END
+
+    from shared.financial_utils import calculate_payment_details
+    payment_info = await calculate_payment_details(user_id, plan_details['price'])
+
+    # Show invoice again
+    await _send_combined_invoice(update, context, user_id, plan_details, invoice_id, payment_info, message_to_edit=query.message)
+
+    return CONFIRM_PLAN
 async def _show_preview_again(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     plan = context.user_data.get('custom_plan', {})
     original_price = plan.get('original_price', plan.get('price', 0))
@@ -513,8 +565,10 @@ async def _send_combined_invoice(
     # Build keyboard
     keyboard_rows = []
     
-    # Discount button (only if no discount applied yet)
-    if not discount_code:
+    # Discount button (only if enabled)
+    bot_settings = await crud_bot_setting.load_bot_settings()
+    is_discount_enabled = bot_settings.get('is_discount_enabled', True)
+    if is_discount_enabled and not discount_code:
         keyboard_rows.append([
             InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="apply_discount")
         ])
