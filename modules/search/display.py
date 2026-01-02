@@ -24,6 +24,15 @@ AWAIT_USER_ID, MAIN_MENU, EDIT_NOTE, WALLET_AMOUNT, SEND_MESSAGE = range(5)
 GB_IN_BYTES = 1024 ** 3
 
 
+def _escape_markdown(text: str) -> str:
+    """Escape Markdown special characters"""
+    if not text:
+        return "—"
+    escape_chars = ["_", "*", "[", "]", "(", ")", "~", "`", ">", "#", "+", "-", "=", "|", "{", "}", ".", "!"]
+    for char in escape_chars:
+        text = str(text).replace(char, f"\\{char}")
+    return text
+
 def _format_jalali_date(dt: datetime) -> str:
     """تبدیل تاریخ میلادی به شمسی"""
     if not dt:
@@ -165,7 +174,7 @@ async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await query.edit_message_text(_("user_info.prompts.user_not_found", user_id=target_user_id))
         return MAIN_MENU
     
-    username_text = f"@{user_data.username}" if user_data.username else _("user_info.profile.no_username")
+    username_text = f"@{_escape_markdown(user_data.username)}" if user_data.username else _("user_info.profile.no_username")
     status_text = _("user_info.profile.status_blocked") if user_data.is_blocked else _("user_info.profile.status_active")
     
     message_parts = [
@@ -173,7 +182,7 @@ async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         f"║  {_('user_info.profile.title')}",
         "╠══════════════════════════════════╣",
         f"║  {_('user_info.profile.user_id', user_id=target_user_id)}",
-        f"║  {_('user_info.profile.name', name=user_data.first_name or '—')}",
+        f"║  {_('user_info.profile.name', name=_escape_markdown(user_data.first_name) if user_data.first_name else '—')}",
         f"║  {_('user_info.profile.username', username=username_text)}",
         f"║  {_('user_info.profile.join_date', date=_format_jalali_date(user_data.join_date))}",
         f"║  {_('user_info.profile.last_activity', activity=_format_time_ago(user_data.last_activity))}",
