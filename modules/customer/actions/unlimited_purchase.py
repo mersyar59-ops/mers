@@ -10,7 +10,7 @@ from telegram.ext import (
     filters
 )
 from telegram.constants import ParseMode
-
+from database.crud import user as crud_user
 from database.crud import unlimited_plan as crud_unlimited_plan
 from database.crud import discount_code as crud_discount
 from database.crud import bot_setting as crud_bot_setting
@@ -324,6 +324,7 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
     # Update plan_data
     context.user_data['unlimited_plan']['price'] = final_price
     context.user_data['unlimited_plan']['discount_code'] = code
+    await crud_user.increment_discount_codes_used(user_id)  # ✅ NEW
     context.user_data['unlimited_plan']['discount_amount'] = discount_amount
 
     # Update plan_details
@@ -334,7 +335,7 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     # ✅ Update invoice in DB with new price
     if invoice_id:
-        await crud_invoice.update_invoice_price(invoice_id, final_price)
+        await crud_invoice.update_invoice_price(invoice_id, final_price, plan_details)
 
     # Recalculate payment_info with new price
     payment_info = await calculate_payment_details(user_id, final_price)

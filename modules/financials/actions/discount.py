@@ -20,6 +20,14 @@ LOGGER = logging.getLogger(__name__)
 # States
 (ASK_CODE, ASK_TYPE, ASK_VALUE, ASK_MAX_USES, ASK_EXPIRY, CONFIRM) = range(6)
 
+def _get_cancel_keyboard() -> InlineKeyboardMarkup:
+    """Simple inline cancel button for discount flow."""
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            _("keyboards.inline_keyboards.gift_management.back_to_financial_settings"),
+            callback_data="back_to_financial_settings"
+        )
+    ]])
 
 @admin_only
 async def show_discount_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -66,7 +74,7 @@ async def show_discount_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
     keyboard.append([
         InlineKeyboardButton(
             _("financials_discount.button_back"),
-            callback_data="show_financial_menu"
+            callback_data="back_to_financial_settings"
         )
     ])
 
@@ -87,14 +95,12 @@ async def show_discount_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def start_add_discount(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    
     context.user_data['new_discount'] = {}
-    
     await query.edit_message_text(
-        text=_("financials_discount.add_step1_ask_code"),
+        _("financials_discount.add_step1_ask_code"),
+        reply_markup=_get_cancel_keyboard(),
         parse_mode=ParseMode.MARKDOWN
     )
-    
     return ASK_CODE
 
 
@@ -102,12 +108,18 @@ async def receive_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
     code = update.message.text.strip().upper()
     
     if not re.match(r'^[A-Z0-9]+$', code):
-        await update.message.reply_text(_("financials_discount.invalid_code_format"))
+        await update.message.reply_text(
+            _("financials_discount.invalid_code_format"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return ASK_CODE
     
     existing = await crud_discount.get_discount_by_code(code)
     if existing:
-        await update.message.reply_text(_("financials_discount.code_already_exists"))
+        await update.message.reply_text(
+            _("financials_discount.code_exists"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return ASK_CODE
     
     context.user_data['new_discount']['code'] = code
@@ -162,13 +174,19 @@ async def receive_value(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if value <= 0:
             raise ValueError
     except ValueError:
-        await update.message.reply_text(_("financials_discount.invalid_value"))
+        await update.message.reply_text(
+            _("financials_discount.invalid_value"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return ASK_VALUE
     
     discount_type = context.user_data['new_discount']['type']
     
     if discount_type == DiscountType.PERCENT and (value < 1 or value > 100):
-        await update.message.reply_text(_("financials_discount.invalid_percent"))
+        await update.message.reply_text(
+            _("financials_discount.invalid_percent"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return ASK_VALUE
     
     context.user_data['new_discount']['value'] = value
@@ -188,7 +206,10 @@ async def receive_max_uses(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if max_uses < 0:
             raise ValueError
     except ValueError:
-        await update.message.reply_text(_("financials_discount.invalid_max_uses"))
+        await update.message.reply_text(
+            _("financials_discount.invalid_max_uses"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return ASK_MAX_USES
     
     context.user_data['new_discount']['max_uses'] = max_uses if max_uses > 0 else None
@@ -218,7 +239,10 @@ async def receive_expiry(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data['new_discount']['expiry'] = datetime(gdate.year, gdate.month, gdate.day, 23, 59, 59)
             expiry_str = text
         except:
-            await update.message.reply_text(_("financials_discount.invalid_date_format"))
+            await update.message.reply_text(
+                _("financials_discount.invalid_date_format"),
+                reply_markup=_get_cancel_keyboard()
+            )
             return ASK_EXPIRY
     
     data = context.user_data['new_discount']
@@ -396,8 +420,16 @@ async def delete_discount_execute(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def cancel_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cancel discount flow and return to financial menu."""
     context.user_data.pop('new_discount', None)
-    await show_discount_menu(update, context)
+    
+    if update.callback_query:
+        await update.callback_query.answer()
+        from .settings import show_financial_menu
+        await show_financial_menu(update, context)
+    else:
+        await show_discount_menu(update, context)
+    
     return ConversationHandler.END
 
 
@@ -405,14 +437,32 @@ async def cancel_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
 add_discount_conv = ConversationHandler(
     entry_points=[CallbackQueryHandler(start_add_discount, pattern=r'^discount_add_new$')],
     states={
-        ASK_CODE: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_code)],
-        ASK_TYPE: [CallbackQueryHandler(receive_type, pattern=r'^discount_type_')],
-        ASK_VALUE: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_value)],
-        ASK_MAX_USES: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_max_uses)],
-        ASK_EXPIRY: [MessageHandler(filters.TEXT & ~filters.COMMAND, receive_expiry)],
+        ASK_CODE: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_code),
+            CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+        ],
+        ASK_TYPE: [
+            CallbackQueryHandler(receive_type, pattern=r'^discount_type_'),
+            CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+        ],
+        ASK_VALUE: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_value),
+            CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+        ],
+        ASK_MAX_USES: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_max_uses),
+            CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+        ],
+        ASK_EXPIRY: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_expiry),
+            CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+        ],
         CONFIRM: [CallbackQueryHandler(confirm_add, pattern=r'^discount_(confirm|cancel)_add$')],
     },
-    fallbacks=[],
+    fallbacks=[
+        CallbackQueryHandler(cancel_add, pattern=r'^back_to_financial_settings$'),
+    ],
     map_to_parent={},
-    per_message=False
+    per_message=False,
+    conversation_timeout=300,
 )

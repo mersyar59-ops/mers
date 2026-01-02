@@ -35,7 +35,10 @@
     "hours_ago": "{hours} ساعت پیش",
     "days_ago": "{days} روز پیش",
     "status_blocked": "🚫 مسدود",
-    "status_active": "✅ فعال"
+    "status_active": "✅ فعال",
+    "gifts_received": "هدیه دریافتی",
+    "discounts_used": "کد تخفیف استفاده شده",
+    "tests_received": "اکانت تست دریافتی"
   },
   "financial": {
     "title": "💰 اطلاعات مالی",

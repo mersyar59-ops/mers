@@ -1,11 +1,10 @@
 # --- START OF FILE database/crud/user.py ---
-
 import logging
 from decimal import Decimal
 from typing import List, Optional
 from datetime import datetime
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update as sa_update
 from sqlalchemy.orm import selectinload
 from telegram import User as TelegramUser
 from config import config
@@ -41,7 +40,7 @@ async def add_or_update_user(tg_user: TelegramUser) -> bool:
                 )
             session.add(db_user)
             await session.commit()
-            
+
     except Exception as e:
         LOGGER.error(f"Database operation failed for user {tg_user.id}: {e}", exc_info=True)
         return False
@@ -133,16 +132,51 @@ async def get_all_user_ids() -> List[int]:
         stmt = select(User.user_id)
         if admin_ids:
             stmt = stmt.where(User.user_id.not_in(admin_ids))
-        
+
         result = await session.execute(stmt)
         return list(result.scalars().all())
-    
+
+
 async def get_total_users_count() -> int:
     """Returns the total number of users in the users table."""
     async with get_session() as session:
         result = await session.execute(select(func.count(User.user_id)))
         return result.scalar_one()
-    
+
+
+async def increase_balance_for_all_users(amount: Decimal | float) -> Optional[int]:
+    """
+    Increase wallet_balance for all users (excluding admin/authorized IDs).
+    Returns number of affected rows, or None on error/invalid amount.
+    """
+    if not isinstance(amount, Decimal):
+        amount = Decimal(str(amount))
+
+    if amount <= 0:
+        LOGGER.warning(f"Attempted to increase all wallets with non-positive amount: {amount}")
+        return None
+
+    async with get_session() as session:
+        try:
+            admin_ids = tuple(config.AUTHORIZED_USER_IDS)
+            # Build update statement; exclude admin ids if provided
+            if admin_ids:
+                stmt = sa_update(User).where(User.user_id.not_in(admin_ids))
+            else:
+                stmt = sa_update(User)
+            # Use SQL expression to increment column
+            stmt = stmt.values(wallet_balance=User.wallet_balance + amount)
+            result = await session.execute(stmt)
+            await session.commit()
+            # result.rowcount should contain number of affected rows
+            rowcount = result.rowcount if result is not None else 0
+            return rowcount
+        except Exception as e:
+            await session.rollback()
+            LOGGER.error(f"Failed to increase balance for all users: {e}", exc_info=True)
+            return None
+
+
 async def update_user_note(user_id: int, note: Optional[str]) -> bool:
     async with get_session() as session:
         try:
@@ -159,6 +193,7 @@ async def update_user_note(user_id: int, note: Optional[str]) -> bool:
             await session.rollback()
             LOGGER.error(f"Failed to update user note for {user_id}: {e}")
             return False
+
 
 async def update_last_activity(user_id: int) -> bool:
     async with get_session() as session:
@@ -177,6 +212,7 @@ async def update_last_activity(user_id: int) -> bool:
             LOGGER.error(f"Failed to update last activity for {user_id}: {e}")
             return False
 
+
 async def get_user_with_relations(user_id: int) -> Optional[User]:
     async with get_session() as session:
         try:
@@ -190,7 +226,8 @@ async def get_user_with_relations(user_id: int) -> Optional[User]:
         except Exception as e:
             LOGGER.error(f"Failed to get user with relations: {e}")
             return None
-        
+
+
 async def toggle_user_block(user_id: int) -> tuple[bool, bool]:
     """
     Toggle user block status.
@@ -200,12 +237,12 @@ async def toggle_user_block(user_id: int) -> tuple[bool, bool]:
         user = await session.get(User, user_id)
         if not user:
             return False, False
-        
+
         user.is_blocked = not user.is_blocked
         await session.commit()
         return True, user.is_blocked
 
-# --- END OF FILE database/crud/user.py ---
+
 async def is_user_blocked(user_id: int) -> bool:
     """Check if user is blocked."""
     async with get_session() as session:
@@ -213,3 +250,4 @@ async def is_user_blocked(user_id: int) -> bool:
         if not user:
             return False
         return user.is_blocked
+# --- END OF FILE database/crud/user.py ---

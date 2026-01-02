@@ -228,6 +228,10 @@ async def apply_renewal_discount_code(update: Update, context: ContextTypes.DEFA
     # Update invoice in DB
     await crud_invoice.update_invoice_price(invoice_id, final_price)
     
+    # ✅ NEW: Track discount usage
+    from database.crud import user as crud_user
+    await crud_user.increment_discount_codes_used(user_id)
+    
     # Recalculate payment details
     payment_info = await calculate_payment_details(user_id, final_price)
     payable_amount = payment_info["payable_amount"]

@@ -27,7 +27,11 @@ async def show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
     query = query_to_use or update.callback_query
 
     if query:
-        context.user_data['financial_menu_query'] = query
+        # ✅ Save message reference instead of query object (query expires after 60s)
+        context.user_data['financial_menu_ref'] = {
+            'chat_id': query.message.chat_id,
+            'message_id': query.message.message_id
+        }
 
     bot_settings = await crud_bot_setting.load_bot_settings()
     is_wallet_enabled = bot_settings.get('is_wallet_enabled', False)

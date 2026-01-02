@@ -177,6 +177,11 @@ async def show_tab_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         f"║  {_('user_info.profile.username', username=username_text)}",
         f"║  {_('user_info.profile.join_date', date=_format_jalali_date(user_data.join_date))}",
         f"║  {_('user_info.profile.last_activity', activity=_format_time_ago(user_data.last_activity))}",
+        "╠══════════════════════════════════╣",  # ✅ NEW SECTION
+        f"║  🎁 {_('user_info.profile.gifts_received')}: {user_data.welcome_gifts_received}",
+        f"║  🏷️ {_('user_info.profile.discounts_used')}: {user_data.discount_codes_used}",
+        f"║  🧪 {_('user_info.profile.tests_received')}: {user_data.test_accounts_received}",
+        "╠══════════════════════════════════╣",
         f"║  🔒 {status_text}",
         "╚══════════════════════════════════╝",
     ]

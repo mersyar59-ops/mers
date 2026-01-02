@@ -49,6 +49,12 @@ class User(Base):
     test_accounts_received: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0
     )
+    welcome_gifts_received: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    discount_codes_used: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
     admin_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_activity: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

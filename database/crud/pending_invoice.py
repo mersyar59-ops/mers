@@ -76,8 +76,8 @@ async def expire_old_pending_invoices() -> int:
             await session.rollback()
             LOGGER.error(f"Failed to expire old pending invoices: {e}", exc_info=True)
             return 0
-async def update_invoice_price(invoice_id: int, new_price: float) -> bool:
-    """Updates the price of a pending invoice."""
+async def update_invoice_price(invoice_id: int, new_price: float, plan_details: dict = None) -> bool:
+    """Updates the price and optionally plan_details of a pending invoice."""
     async with get_session() as session:
         try:
             result = await session.execute(
@@ -86,6 +86,8 @@ async def update_invoice_price(invoice_id: int, new_price: float) -> bool:
             invoice = result.scalar_one_or_none()
             if invoice:
                 invoice.price = new_price
+                if plan_details:
+                    invoice.plan_details = plan_details
                 await session.commit()
                 return True
             return False

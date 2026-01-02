@@ -88,7 +88,12 @@ def register(application: Application):
         states={
             gift.GET_WELCOME_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, gift.save_welcome_gift)]
         },
-        fallbacks=[CommandHandler('cancel', main_menu_fallback)],
+        fallbacks=[
+            CommandHandler('cancel', main_menu_fallback),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^back_to_gift_menu$'),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^back_to_financial_settings$'),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^admin_gift_management$'),
+        ],
         conversation_timeout=300,
         map_to_parent={
             ConversationHandler.END: gift.MENU
@@ -101,7 +106,12 @@ def register(application: Application):
             gift.GET_UNIVERSAL_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, gift.prompt_for_gift_confirmation)],
             gift.CONFIRM_UNIVERSAL_GIFT: [MessageHandler(filters.TEXT & ~filters.COMMAND, gift.process_universal_gift)]
         },
-        fallbacks=[CommandHandler('cancel', main_menu_fallback)],
+        fallbacks=[
+            CommandHandler('cancel', main_menu_fallback),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^back_to_gift_menu$'),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^back_to_financial_settings$'),
+            CallbackQueryHandler(gift.cancel_gift_flow, pattern='^admin_gift_management$'),
+        ],
         conversation_timeout=300,
         map_to_parent={
             ConversationHandler.END: gift.MENU

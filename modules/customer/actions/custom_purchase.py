@@ -12,7 +12,7 @@ from database.crud import discount_code as crud_discount
 from database.crud import bot_setting as crud_bot_setting
 from modules.payment.actions.creation import create_and_send_invoice
 from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_keyboard
-
+from database.crud import user as crud_user
 from modules.marzban.actions.data_manager import normalize_username
 from shared.translator import _
 # ✨ NEW IMPORTS FOR MULTI-PANEL ARCHITECTURE
@@ -373,11 +373,13 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
     # Also update custom_plan
     context.user_data['custom_plan']['price'] = final_price
     context.user_data['custom_plan']['discount_code'] = code
+    await crud_user.increment_discount_codes_used(user_id)  # ✅ NEW
+    
     context.user_data['custom_plan']['discount_amount'] = discount_amount
 
     # ✅ Update invoice in DB with new price
     if invoice_id:
-        await crud_invoice.update_invoice_price(invoice_id, final_price)
+        await crud_invoice.update_invoice_price(invoice_id, final_price, plan_details)
 
     # Recalculate payment_info with new price
     payment_info = await calculate_payment_details(user_id, final_price)

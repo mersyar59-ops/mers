@@ -184,6 +184,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 welcome_gift = bot_settings.get('welcome_gift_amount', 0)
                 if welcome_gift > 0:
                     await crud_user.increase_wallet_balance(user.id, Decimal(welcome_gift))
+                    await crud_user.increment_welcome_gifts(user.id)  # ✅ NEW
                     context.application.create_task(
                         _send_gift_message_delayed(context, user.id, welcome_gift)
                     )

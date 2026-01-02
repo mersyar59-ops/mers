@@ -1,23 +1,30 @@
-# --- START OF FILE modules/financials/actions/gift.py (REVISED) ---
+# --- START OF FILE modules/financials/actions/gift.py ---
 
 import logging
+LOGGER = logging.getLogger(__name__)
 import asyncio
-from telegram import Update
+from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 
-# --- MODIFIED IMPORTS ---
 from database.crud import bot_setting as crud_bot_setting
 from database.crud import user as crud_user
-# --- ------------------ ---
 from shared.keyboards import get_gift_management_keyboard
 from shared.translator import _
 from shared.log_channel import send_log
 
-LOGGER = logging.getLogger(__name__)
-
 (MENU, GET_WELCOME_AMOUNT) = range(2)
 (GET_UNIVERSAL_AMOUNT, CONFIRM_UNIVERSAL_GIFT) = range(2, 4)
+
+
+def _get_cancel_keyboard() -> InlineKeyboardMarkup:
+    """Simple inline cancel button - reuses existing translation."""
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            _("keyboards.inline_keyboards.gift_management.back_to_financial_settings"),
+            callback_data="back_to_financial_settings"
+        )
+    ]])
 
 
 async def show_gift_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -38,11 +45,17 @@ async def show_gift_management_menu(update: Update, context: ContextTypes.DEFAUL
     await query.edit_message_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
     return MENU
 
+
 async def prompt_for_welcome_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text(_("financials_gift.prompt_welcome_gift"), parse_mode=ParseMode.HTML)
+    await query.edit_message_text(
+        _("financials_gift.prompt_welcome_gift"), 
+        reply_markup=_get_cancel_keyboard(),
+        parse_mode=ParseMode.HTML
+    )
     return GET_WELCOME_AMOUNT
+
 
 async def save_welcome_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     try:
@@ -50,7 +63,10 @@ async def save_welcome_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if amount < 0:
             raise ValueError
     except (ValueError, TypeError):
-        await update.message.reply_text(_("financials_gift.invalid_amount"))
+        await update.message.reply_text(
+            _("financials_gift.invalid_amount"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return GET_WELCOME_AMOUNT
 
     await crud_bot_setting.save_bot_settings({'welcome_gift_amount': amount})
@@ -63,16 +79,21 @@ async def save_welcome_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await update.message.reply_text(feedback)
     
     from .settings import show_financial_menu
-    query = context.user_data.get('financial_menu_query')
-    await show_financial_menu(update, context, query_to_use=query)
+    await show_financial_menu(update, context)
     
     return ConversationHandler.END
+
 
 async def prompt_for_universal_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text(_("financials_gift.prompt_universal_gift"), parse_mode=ParseMode.HTML)
+    await query.edit_message_text(
+        _("financials_gift.prompt_universal_gift"), 
+        reply_markup=_get_cancel_keyboard(),
+        parse_mode=ParseMode.HTML
+    )
     return GET_UNIVERSAL_AMOUNT
+
 
 async def prompt_for_gift_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     try:
@@ -80,23 +101,28 @@ async def prompt_for_gift_confirmation(update: Update, context: ContextTypes.DEF
         if amount <= 0:
             raise ValueError
     except (ValueError, TypeError):
-        await update.message.reply_text(_("financials_gift.invalid_amount"))
+        await update.message.reply_text(
+            _("financials_gift.invalid_amount"),
+            reply_markup=_get_cancel_keyboard()
+        )
         return GET_UNIVERSAL_AMOUNT
 
     context.user_data['universal_gift_amount'] = amount
     
-    text = _("financials_gift.universal_gift_confirm_prompt", amount=f"{amount:,}", keyword=f"<code>{_('financials_gift.confirm_keyword')}</code>")
-    await update.message.reply_text(text, parse_mode=ParseMode.HTML)
+    text = _("financials_gift.universal_gift_confirm_prompt", 
+             amount=f"{amount:,}", 
+             keyword=f"<code>{_('financials_gift.confirm_keyword')}</code>")
+    await update.message.reply_text(text, reply_markup=_get_cancel_keyboard(), parse_mode=ParseMode.HTML)
     
     return CONFIRM_UNIVERSAL_GIFT
+
 
 async def process_universal_gift(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     confirmation = update.message.text.strip()
     if confirmation != _('financials_gift.confirm_keyword'):
         await update.message.reply_text(_("financials_gift.confirmation_failed"))
         from .settings import show_financial_menu
-        query = context.user_data.get('financial_menu_query')
-        await show_financial_menu(update, context, query_to_use=query)
+        await show_financial_menu(update, context)
         return ConversationHandler.END
 
     amount = context.user_data.get('universal_gift_amount')
@@ -111,9 +137,11 @@ async def process_universal_gift(update: Update, context: ContextTypes.DEFAULT_T
     elif affected_users_count > 0:
         user_ids = await crud_user.get_all_user_ids()
         
-        context.job_queue.run_once(send_gift_notification_job, 1, 
-                           data={'user_ids': user_ids, 'amount': amount}, 
-                           name=f"universal_gift_{update.effective_chat.id}")
+        context.job_queue.run_once(
+            send_gift_notification_job, 1, 
+            data={'user_ids': user_ids, 'amount': amount}, 
+            name=f"universal_gift_{update.effective_chat.id}"
+        )
         
         feedback = _("financials_gift.universal_gift_success_admin", count=affected_users_count)
         await update.message.reply_text(feedback)
@@ -127,9 +155,9 @@ async def process_universal_gift(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text(_("financials_gift.no_users_found"))
 
     from .settings import show_financial_menu
-    query = context.user_data.get('financial_menu_query')
-    await show_financial_menu(update, context, query_to_use=query)
+    await show_financial_menu(update, context)
     return ConversationHandler.END
+
 
 async def send_gift_notification_job(context: ContextTypes.DEFAULT_TYPE):
     job_context = context.job.data
@@ -153,4 +181,16 @@ async def send_gift_notification_job(context: ContextTypes.DEFAULT_TYPE):
     await send_log(context.bot, log_message)
     LOGGER.info(f"Universal gift notification job finished. Sent to {sent_count} users.")
 
-# --- END OF FILE modules/financials/actions/gift.py (REVISED) ---
+
+async def cancel_gift_flow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Cancel gift flow and return to financial menu."""
+    query = update.callback_query
+    await query.answer()
+    
+    context.user_data.pop('universal_gift_amount', None)
+    
+    from .settings import show_financial_menu
+    await show_financial_menu(update, context)
+    return ConversationHandler.END
+
+# --- END OF FILE modules/financials/actions/gift.py ---
