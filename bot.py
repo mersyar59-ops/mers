@@ -62,10 +62,19 @@ async def debug_update_logger(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def update_user_activity(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from database.crud import user as crud_user
-    user = getattr(update, 'effective_user', None)
-    if user:
-        await crud_user.update_last_activity(user.id)
+    """Update user's last activity timestamp on every interaction."""
+    try:
+        from database.crud import user as crud_user
+        user = getattr(update, 'effective_user', None)
+        if user:
+            LOGGER.info(f"[ACTIVITY] Updating for user {user.id}")  # ✅ INFO نه DEBUG
+            result = await crud_user.update_last_activity(user.id)
+            if result:
+                LOGGER.info(f"[ACTIVITY] Success for user {user.id}")
+            else:
+                LOGGER.warning(f"[ACTIVITY] User {user.id} not found")
+    except Exception as e:
+        LOGGER.error(f"[ACTIVITY] Error: {e}")
 
 
 async def post_shutdown(application: Application):
@@ -142,7 +151,7 @@ async def post_init(application: Application):
 
     # ط«ط¨طھ ظ‡ظ†ط¯ظ„ط±ظ‡ط§
     general_handler.register_gatekeeper(application)
-    application.add_handler(TypeHandler(Update, update_user_activity), group=-1)
+    application.add_handler(TypeHandler(Update, update_user_activity), group=-3)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, debug_update_logger), group=-1)
     application.add_handler(CallbackQueryHandler(debug_update_logger), group=-1)
 

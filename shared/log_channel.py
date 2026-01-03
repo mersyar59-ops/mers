@@ -74,4 +74,49 @@ async def log_new_user_joined(bot: Bot, user: User) -> None:
     # We call the main send_log function. It will now use HTML by default.
     await send_log(bot, log_text)
 
-# --- END OF FILE shared/log_channel.py (REVISED) ---
+async def notify_owner_new_user(bot: Bot, user: User) -> None:
+    """Sends a notification to the OWNER (first admin) when a new user joins."""
+    from config import config
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    import datetime
+    import pytz
+    
+    if not config.AUTHORIZED_USER_IDS:
+        LOGGER.warning("No AUTHORIZED_USER_IDS configured, cannot notify owner.")
+        return
+
+    owner_id = config.AUTHORIZED_USER_IDS[0]
+    
+    # Sanitize user inputs
+    first_name = html.escape(user.first_name or "")
+    last_name = html.escape(user.last_name or "") 
+    full_name = f"{first_name} {last_name}".strip() or _("log_channel.no_name")
+    username_text = f"@{user.username}" if user.username else _("log_channel.no_username")
+    
+    # Get current time in Tehran timezone
+    tehran_tz = pytz.timezone('Asia/Tehran')
+    now = datetime.datetime.now(tehran_tz)
+    date_str = now.strftime("%Y/%m/%d - %H:%M")
+    
+    # Build message
+    text = _("log_channel.owner_new_user_notification",
+             full_name=f"<b>{full_name}</b>",
+             user_id=f"<code>{user.id}</code>",
+             username=username_text,
+             date=date_str,
+             language=user.language_code or "N/A")
+    
+    # Inline keyboard with direct message button
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("log_channel.btn_message_user"), url=f"tg://user?id={user.id}")]
+    ])
+    
+    try:
+        await bot.send_message(
+            chat_id=owner_id,
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard
+        )
+    except Exception as e:
+        LOGGER.error(f"Failed to notify owner about new user: {e}")

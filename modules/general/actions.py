@@ -17,7 +17,7 @@ from database.crud import panel_credential as crud_panel
 from config import config
 from shared.auth import is_admin, admin_only, ensure_channel_membership, block_check
 from modules.bot_settings.data_manager import is_bot_active
-from shared.log_channel import log_new_user_joined
+from shared.log_channel import log_new_user_joined, notify_owner_new_user
 from shared.translator import _
 from shared.keyboards import (
     get_customer_main_menu_keyboard,
@@ -152,8 +152,33 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         
     return ConversationHandler.END
 
-
+async def _send_test_account_promo(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Send promotional message for test account after 30 seconds."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    
+    job_data = context.job.data
+    user_id = job_data['user_id']
+    
+    text = _("general.test_account_promo")
+    
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            _("keyboards.customer_main_menu.test_account"),
+            callback_data="customer_test_account"
+        )]
+    ])
+    
+    try:
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard
+        )
+    except Exception as e:
+        LOGGER.warning(f"Failed to send test promo to {user_id}: {e}")
 @ensure_channel_membership
+
 @block_check
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
@@ -175,16 +200,25 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await update.message.reply_markdown(_("general.bot_under_maintenance"))
             return
 
-        
         try:
             is_new_user = await crud_user.add_or_update_user(user)
             if is_new_user:
                 await log_new_user_joined(context.bot, user)
+                await notify_owner_new_user(context.bot, user)
+                
+                # Schedule test account promo after 30 seconds
+                context.job_queue.run_once(
+                    _send_test_account_promo,
+                    when=30,
+                    data={'user_id': user.id},
+                    name=f"test_promo_{user.id}"
+                )
+                
                 bot_settings = await crud_bot_setting.load_bot_settings()
                 welcome_gift = bot_settings.get('welcome_gift_amount', 0)
                 if welcome_gift > 0:
                     await crud_user.increase_wallet_balance(user.id, Decimal(welcome_gift))
-                    await crud_user.increment_welcome_gifts(user.id)  # ✅ NEW
+                    await crud_user.increment_welcome_gifts(user.id)
                     context.application.create_task(
                         _send_gift_message_delayed(context, user.id, welcome_gift)
                     )
@@ -383,3 +417,5 @@ async def _send_gift_message_delayed(context: ContextTypes.DEFAULT_TYPE, user_id
         await context.bot.send_message(chat_id=user_id, text=gift_message, parse_mode=ParseMode.MARKDOWN)
     except Exception as e:
         LOGGER.warning(f"Failed to send welcome gift message to {user_id}: {e}")
+
+        

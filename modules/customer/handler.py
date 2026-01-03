@@ -267,6 +267,10 @@ def register(app: Application):
             MessageHandler(
                 filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.test_account"))}$'), 
                 test_account_actions.handle_test_account_request
+            ),
+            CallbackQueryHandler(
+                test_account_actions.handle_test_account_request,
+                pattern=r'^customer_test_account$'
             )
         ],
         states={
@@ -325,7 +329,6 @@ def register(app: Application):
     app.add_handler(CallbackQueryHandler(_gatekeeper(panel.show_customer_panel, not_in_builder_mode_filter), pattern=r'^customer_shop$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(service.handle_my_service, not_in_builder_mode_filter), pattern=r'^customer_my_services$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(guide.show_guides_to_customer, not_in_builder_mode_filter), pattern=r'^customer_guides$'), group=1)
-    app.add_handler(CallbackQueryHandler(_gatekeeper(test_account_actions.handle_test_account_request, not_in_builder_mode_filter), pattern=r'^customer_test_account$'), group=1)
 
     if config.SUPPORT_USERNAME:
         from modules.customer_chat.actions import show_support_contact

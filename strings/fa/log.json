@@ -15,5 +15,8 @@
 "daily_job_start": "⏰ اجرای جاب روزانه شروع شد.",
 "daily_job_end": "✅ اجرای جاب روزانه با موفقیت به پایان رسید.",
 "broadcast_started": "📣 ارسال پیام همگانی آغاز شد...",
-"broadcast_completed": "✅ پیام همگانی به {success_count} کاربر ارسال شد.\n{failed_count} ناموفق."
+"broadcast_completed": "✅ پیام همگانی به {success_count} کاربر ارسال شد.\n{failed_count} ناموفق.",
+  "owner_new_user_notification": "🆕 <b>کاربر جدید عضو شد!</b>\n\n👤 نام: {full_name}\n🆔 آیدی: {user_id}\n🔗 یوزرنیم: {username}\n📅 تاریخ: {date}\n🌐 زبان: {language}",
+  "btn_message_user": "💬 پیام به کاربر",
+  "no_name": "بدون نام"
 }

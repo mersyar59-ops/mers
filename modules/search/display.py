@@ -32,7 +32,80 @@ def _escape_markdown(text: str) -> str:
     for char in escape_chars:
         text = str(text).replace(char, f"\\{char}")
     return text
+def _parse_user_agent(user_agent: str) -> str:
+    """Parse user agent to get client name and version"""
+    if not user_agent:
+        return "—"
+    
+    # Common clients
+    clients = {
+        'v2rayNG': 'v2rayNG',
+        'v2rayN': 'v2rayN',
+        'Clash': 'Clash',
+        'ClashX': 'ClashX',
+        'ClashForAndroid': 'Clash',
+        'ShadowRocket': 'Shadowrocket',
+        'Shadowrocket': 'Shadowrocket',
+        'Quantumult': 'Quantumult',
+        'Surge': 'Surge',
+        'Stash': 'Stash',
+        'Hiddify': 'Hiddify',
+        'HiddifyNext': 'Hiddify',
+        'NekoBox': 'NekoBox',
+        'NekoRay': 'NekoRay',
+        'Streisand': 'Streisand',
+        'FoXray': 'FoXray',
+        'V2Box': 'V2Box',
+        'OneClick': 'OneClick',
+        'Fair': 'Fair VPN',
+        'Loon': 'Loon',
+        'Sing-box': 'Sing-box',
+        'singbox': 'Sing-box',
+    }
+    
+    for key, name in clients.items():
+        if key.lower() in user_agent.lower():
+            # Try to extract version
+            import re
+            version_match = re.search(r'[\d.]+', user_agent)
+            version = version_match.group() if version_match else ""
+            return f"{name} {version}".strip()
+    
+    # If not found, return first part
+    return user_agent.split('/')[0][:20]
 
+
+def _format_online_time(online_at: str) -> str:
+    """Format online_at to relative time"""
+    if not online_at:
+        return "—"
+    
+    try:
+        from datetime import datetime
+        # Parse ISO format
+        if 'T' in online_at:
+            online_dt = datetime.fromisoformat(online_at.replace('Z', '+00:00'))
+        else:
+            online_dt = datetime.strptime(online_at, "%Y-%m-%d %H:%M:%S")
+        
+        now = datetime.now()
+        diff = now - online_dt.replace(tzinfo=None)
+        
+        minutes = int(diff.total_seconds() / 60)
+        hours = int(minutes / 60)
+        days = int(hours / 24)
+        
+        if minutes < 1:
+            return "الان"
+        elif minutes < 60:
+            return f"{minutes} دقیقه پیش"
+        elif hours < 24:
+            return f"{hours} ساعت پیش"
+        else:
+            return f"{days} روز پیش"
+    except:
+        return "—"
+    
 def _format_jalali_date(dt: datetime) -> str:
     """تبدیل تاریخ میلادی به شمسی"""
     if not dt:
@@ -226,7 +299,7 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not links:
         message_parts.append(f"║  {_('user_info.services.no_services')}")
     else:
-        tasks = [panel_utils.get_user_data_from_panels(link.marzban_username) for link in links]
+        tasks = [panel_utils.get_user_data_from_panels(link.marzban_username, link.panel_id) for link in links]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         
         for i, result in enumerate(results):
@@ -268,9 +341,16 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             
             panel_name = links[i].panel.name if links[i].panel else "—"
             
-            message_parts.append(f"║  {status_emoji} `{username}`")
+            # Get client info
+            user_agent = service.get("sub_last_user_agent", "")
+            online_at = service.get("online_at", "")
+            client_text = _parse_user_agent(user_agent)
+            online_text = _format_online_time(online_at)
+
+            message_parts.append(f"║  {status_emoji} `{_escape_markdown(username)}`")
             message_parts.append(f"║     📊 {data_text} │ ⏳ {time_text}")
-            message_parts.append(f"║     🖥️ {panel_name}")
+            message_parts.append(f"║     🖥️ {_escape_markdown(panel_name)}")
+            message_parts.append(f"║     📲 {client_text} │ 🕐 {online_text}")
             message_parts.append("║  ─────────────────────")
     
     message_parts.append("╚══════════════════════════════════╝")

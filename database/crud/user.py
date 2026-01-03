@@ -251,3 +251,21 @@ async def is_user_blocked(user_id: int) -> bool:
             return False
         return user.is_blocked
 # --- END OF FILE database/crud/user.py ---
+
+async def increment_discount_codes_used(user_id: int) -> bool:
+    """Increment discount_codes_used counter for a user."""
+    async with get_session() as session:
+        try:
+            result = await session.execute(
+                select(User).where(User.telegram_id == user_id)
+            )
+            user = result.scalar_one_or_none()
+            if user:
+                user.discount_codes_used = (user.discount_codes_used or 0) + 1
+                await session.commit()
+                return True
+            return False
+        except Exception as e:
+            LOGGER.error(f"Error incrementing discount_codes_used for user {user_id}: {e}")
+            await session.rollback()
+            return False
