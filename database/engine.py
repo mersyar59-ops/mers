@@ -118,12 +118,16 @@ async def init_db() -> None:
 
 
 async def close_db() -> None:
-    """Closes the database engine connections."""
-    global _engine
+    global _engine, _async_session_maker
+
+    if _async_session_maker:
+        _async_session_maker = None
+
     if _engine:
         LOGGER.info("Closing SQLAlchemy engine connections.")
         await _engine.dispose()
         _engine = None
+
 
 
 @asynccontextmanager

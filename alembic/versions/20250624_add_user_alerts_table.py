@@ -6,6 +6,7 @@ Create Date: 2025-06-24
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import text
 
 revision = '20250624_user_alerts'
 down_revision = '4d3f959ae52c'
@@ -39,7 +40,15 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_user_alerts_lookup')
-    op.drop_index('ix_user_alerts_telegram_id')
-    op.drop_table('user_alerts')
-    op.execute("DROP TYPE IF EXISTS alerttype")
+    conn = op.get_bind()
+    exists = conn.execute(text(
+        "SELECT COUNT(*) FROM information_schema.tables "
+        "WHERE table_schema=DATABASE() AND table_name='user_alerts'"
+    )).scalar()
+
+    if exists:
+        op.drop_index('ix_user_alerts_lookup', table_name='user_alerts')
+        op.drop_index('ix_user_alerts_telegram_id', table_name='user_alerts')
+        op.drop_table('user_alerts')
+
+ 

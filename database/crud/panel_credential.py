@@ -49,7 +49,7 @@ async def add_panel(panel_data: Dict[str, Any]) -> Optional[PanelCredential]:
 # --- START: Replace the get_all_panels function in database/crud/panel_credential.py ---
 
 async def get_all_panels(exclude_ids: Optional[List[int]] = None) -> List[PanelCredential]:
-    print(f"!!!!!!!!!!!! GETTING ALL PANELS CALLED AT {time.time()} !!!!!!!!!!!!")
+    
     """
     Retrieves all configured panels from the database, using a simple time-based cache.
     Can optionally exclude a list of panel IDs from the result.

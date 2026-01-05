@@ -20,10 +20,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     op.add_column(
-        'panel_credentials',
+        'panel_credential',
         sa.Column('is_visible', sa.Boolean(), nullable=False, server_default='1')
     )
 
 
 def downgrade() -> None:
-    op.drop_column('panel_credentials', 'is_visible')
+    op.drop_column('panel_credential', 'is_visible')
