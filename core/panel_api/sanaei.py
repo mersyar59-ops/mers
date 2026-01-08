@@ -31,7 +31,8 @@ class SanaeiPanel(PanelAPI):
         self._logged_in: bool = False
         self.sub_port: Optional[int] = credentials.get('sub_port')
         self.sub_path: Optional[str] = credentials.get('sub_path')
-        
+        self.sub_domain: Optional[str] = credentials.get('sub_domain')
+
         # تشخیص base path از URL
         # مثلاً http://localhost:54322/dor → base_path = /dor
         from urllib.parse import urlparse
@@ -401,15 +402,32 @@ class SanaeiPanel(PanelAPI):
 
     def get_subscription_url(self, sub_id: str) -> str:
         import re
-        
-        match = re.match(r'https?://([^:/]+)', self.api_url)
-        if match:
-            host = match.group(1)
-            port = self.sub_port or 2096
-            path = self.sub_path or "sub"
-            return f"http://{host}:{port}/{path}/{sub_id}"
-        
-        return f"{self.api_url.rstrip('/')}/sub/{sub_id}"
+
+        path = self.sub_path or "sub"
+
+        # استخراج پروتکل و هاست از sub_domain یا api_url
+        if self.sub_domain:
+            if self.sub_domain.startswith("https://"):
+                protocol = "https"
+                host = self.sub_domain.replace("https://", "").rstrip("/")
+            elif self.sub_domain.startswith("http://"):
+                protocol = "http"
+                host = self.sub_domain.replace("http://", "").rstrip("/")
+            else:
+                protocol = "http"
+                host = self.sub_domain.rstrip("/")
+        else:
+            # از api_url استخراج کن
+            match = re.match(r'(https?)://([^:/]+)', self.api_url)
+            if match:
+                protocol = match.group(1)
+                host = match.group(2)
+            else:
+                return f"{self.api_url.rstrip('/')}/sub/{sub_id}"
+
+        # همیشه از sub_port استفاده کن
+        port = self.sub_port or (443 if protocol == "https" else 2096)
+        return f"{protocol}://{host}:{port}/{path}/{sub_id}"
 
     async def __aenter__(self):
         await self._login()

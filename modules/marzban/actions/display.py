@@ -804,4 +804,5 @@ async def send_subscription_qr_code_and_link(update: Update, context: ContextTyp
         photo=bio,
         caption=caption,
         reply_markup=keyboard,
+        parse_mode=ParseMode.MARKDOWN,
     )

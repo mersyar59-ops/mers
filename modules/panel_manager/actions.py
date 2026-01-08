@@ -22,7 +22,9 @@ LOGGER = logging.getLogger(__name__)
 MANAGE_PANEL_MENU = 100
 SET_SUB_DOMAIN = 201
 SET_SUB_PORT = 200
+SET_SUB_BASE_URL = 202
 SELECT_PANEL_TYPE, GET_PANEL_NAME, GET_API_URL, GET_USERNAME, GET_PASSWORD = range(5)
+
 
 
 async def show_panel_management_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -233,15 +235,22 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
         ]
     ]
 
-    # SANAEI / ALIREZA → sub port
+    # SANAEI / ALIREZA → subscription base url + sub port
     if panel.panel_type in (PanelType.ALIREZA, PanelType.SANAEI):
         keyboard.insert(
             3,
-            [InlineKeyboardButton(
-                translator.get("panel_manager.buttons.set_sub_port"),
-                callback_data=f"set_sub_port_{panel_id}"
-            )]
+            [
+                InlineKeyboardButton(
+                    "تنظیم ساب (نمونه لینک)",
+                    callback_data=f"set_sub_base_url_{panel_id}"
+                ),
+                InlineKeyboardButton(
+                    translator.get("panel_manager.buttons.set_sub_port"),
+                    callback_data=f"set_sub_port_{panel_id}"
+                ),
+            ]
         )
+
 
     # MARZBAN / PASARGUARD → subscription settings
     elif panel.panel_type in (PanelType.MARZBAN, PanelType.PASARGUARD):
@@ -608,5 +617,87 @@ async def save_sub_domain(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         reply_markup=await get_panel_management_keyboard(),
         parse_mode=ParseMode.MARKDOWN
     )
+    context.user_data.clear()
+    return ConversationHandler.END
+
+async def prompt_set_sub_base_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    panel = await crud_panel.get_panel_by_id(panel_id)
+
+    if not panel:
+        await query.edit_message_text(translator.get("panel_manager.delete.not_found"))
+        return ConversationHandler.END
+
+    context.user_data['setting_sub_base_url_panel_id'] = panel_id
+
+    current_domain = getattr(panel, 'sub_domain', None) or "-"
+    current_port = getattr(panel, 'sub_port', None) or "-"
+    current_path = getattr(panel, 'sub_path', None) or "-"
+
+    text = (
+        f"پنل: {panel.name}\n"
+        f"sub_domain: {current_domain}\n"
+        f"sub_port: {current_port}\n"
+        f"sub_path: {current_path}\n\n"
+        "یک نمونه URL پایه ساب بفرست (بدون sub_id):\n\n"
+        "مثال:\n"
+        "`https://panel.example.com:443/sub`\n"
+        "`http://1.2.3.4:2096/mysub`"
+    )
+
+    await query.edit_message_text(text)
+    return SET_SUB_BASE_URL
+
+
+async def save_sub_base_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    panel_id = context.user_data.get('setting_sub_base_url_panel_id')
+
+    if not panel_id:
+        await update.message.reply_text(translator.get("panel_manager.errors.panel_not_specified"))
+        return ConversationHandler.END
+
+    raw = update.message.text.strip()
+
+    from urllib.parse import urlparse
+    p = urlparse(raw)
+
+    if p.scheme not in ("http", "https") or not p.hostname:
+        await update.message.reply_text("فرمت URL نامعتبر است")
+        return SET_SUB_BASE_URL
+
+    sub_domain = f"{p.scheme}://{p.hostname}"
+    sub_port = p.port
+    sub_path = p.path.strip("/")
+
+    if not sub_path:
+        await update.message.reply_text("مسیر ساب نباید خالی باشد (مثلاً /door)")
+        return SET_SUB_BASE_URL
+
+    from database.engine import get_session
+    from sqlalchemy import update as sql_update
+    from database.models.panel_credential import PanelCredential
+
+    async with get_session() as session:
+        await session.execute(
+            sql_update(PanelCredential)
+            .where(PanelCredential.id == panel_id)
+            .values(
+                sub_domain=sub_domain,
+                sub_port=sub_port,
+                sub_path=sub_path
+            )
+        )
+        await session.commit()
+
+    base = f"{sub_domain}{(':' + str(sub_port)) if sub_port else ''}/{sub_path}"
+
+    await update.message.reply_text(
+        f"ثبت شد:\n{base}\n\nخروجی نهایی:\n{base}/<sub_id>",
+        reply_markup=await get_panel_management_keyboard()
+    )
+
     context.user_data.clear()
     return ConversationHandler.END

@@ -5,6 +5,7 @@ from telegram.ext import (
     Application, ConversationHandler, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes
 )
+from shared.keyboards import get_panel_management_keyboard
 from modules.general.actions import end_conversation_and_show_menu
 from shared.translator import translator
 from shared.auth import admin_only_conv, admin_only
@@ -16,11 +17,16 @@ from modules.marzban.actions import template
 from shared.callbacks import cancel_to_panel_management 
 
 SET_SUB_PORT = 200
+SET_SUB_BASE_URL = 202
 MANAGE_PANEL_MENU = 100
 
 async def end_conv_and_go_to_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Ends the conversation and clears user data. Main menu is shown by general handler."""
+    """Ends the conversation and returns to settings menu."""
     context.user_data.clear()
+    
+    from modules.bot_settings.actions import end_conv_and_show_settings_menu
+    await end_conv_and_show_settings_menu(update, context)
+    
     return ConversationHandler.END
 
 def register(application: Application) -> None:
@@ -29,6 +35,7 @@ def register(application: Application) -> None:
     PANEL_MANAGEMENT_TEXT = translator.get("keyboards.settings_and_tools.panel_management")
     ADD_PANEL_TEXT = translator.get("keyboards.panel_management.add_panel")
     BACK_TO_SETTINGS_TEXT = translator.get("keyboards.panel_management.back_to_settings")
+    BACK_TO_SETTINGS_REGEX = r'.*بازگشت به تنظیمات.*'
     
     BACK_TO_MAIN_REGEX = r'.*بازگشت به منوی اصلی.*'
 
@@ -96,6 +103,27 @@ def register(application: Application) -> None:
         map_to_parent={ ConversationHandler.END: MANAGE_PANEL_MENU },
         conversation_timeout=300
     )
+    sub_base_url_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(
+                admin_only(panel_actions.prompt_set_sub_base_url),
+                pattern=r'^set_sub_base_url_'
+            )
+        ],
+        states={
+            SET_SUB_BASE_URL: [
+                MessageHandler(filters.Regex(BACK_TO_MAIN_REGEX), end_conv_and_go_to_main_menu),
+                MessageHandler(filters.Regex(BACK_TO_SETTINGS_REGEX), end_conv_and_go_to_main_menu),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, panel_actions.save_sub_base_url),
+            ],
+        },
+        fallbacks=[
+            MessageHandler(filters.Regex(BACK_TO_MAIN_REGEX), end_conv_and_go_to_main_menu),
+            MessageHandler(filters.Regex(BACK_TO_SETTINGS_REGEX), end_conv_and_go_to_main_menu),
+            CommandHandler('cancel', end_conv_and_go_to_main_menu),
+        ],
+        conversation_timeout=300
+    )
 
     sub_domain_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(admin_only(panel_actions.prompt_set_subscription), pattern=r'^set_subscription_')],
@@ -115,24 +143,24 @@ def register(application: Application) -> None:
                 MessageHandler(filters.Regex(BACK_TO_MAIN_REGEX), end_conv_and_go_to_main_menu),
                 template_conv,
                 add_panel_conv,
-                sub_port_conv,  # ✅ اضافه شده
+                sub_port_conv,
+                sub_base_url_conv,
                 sub_domain_conv,
-
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND &
                     ~filters.Regex(f'^{ADD_PANEL_TEXT}$') &
                     ~filters.Regex(f'^{BACK_TO_SETTINGS_TEXT}$') &
-                    ~filters.Regex(BACK_TO_MAIN_REGEX), 
+                    ~filters.Regex(BACK_TO_MAIN_REGEX),
                     panel_actions.select_panel_from_reply
                 ),
                 CallbackQueryHandler(admin_only(panel_actions.check_panel_connection), pattern=r'^panel_status_'),
                 CallbackQueryHandler(admin_only(panel_actions.confirm_delete_panel), pattern=r'^confirm_delete_panel_'),
                 CallbackQueryHandler(admin_only(panel_actions.do_delete_panel), pattern=r'^do_delete_panel_'),
-                #CallbackQueryHandler(admin_only(panel_actions.migrate_and_delete_panel), pattern=r'^migrate_del_'),
                 CallbackQueryHandler(cancel_and_remove_message, pattern=r'^cancel_generic$'),
                 CallbackQueryHandler(admin_only(panel_actions.toggle_test_panel_status), pattern=r'^toggle_test_panel_'),
-                CallbackQueryHandler(admin_only(panel_actions.toggle_panel_visibility), pattern=r'^toggle_visibility_'), 
+                CallbackQueryHandler(admin_only(panel_actions.toggle_panel_visibility), pattern=r'^toggle_visibility_'),
             ],
+
         },
         fallbacks=[
             MessageHandler(filters.Regex(BACK_TO_MAIN_REGEX), end_conv_and_go_to_main_menu),
