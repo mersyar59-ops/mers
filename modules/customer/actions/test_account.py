@@ -232,8 +232,8 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
     else:
         await update.message.reply_text(text=caption_text, parse_mode=ParseMode.HTML, disable_web_page_preview=True, reply_markup=reply_markup)
 
-    if all_links and panel_for_test.panel_type != PanelType.MARZBAN:
-        links_str = "\n".join([f"<code>{html.escape(link)}</code>" for link in all_links])
+    if all_links:
+        links_str = "\n\n".join([f"🔗 {i+1}.\n<code>{html.escape(link)}</code>" for i, link in enumerate(all_links)])
         await update.message.reply_text(
             translator.get("customer.test_account.individual_links_title") + "\n\n" + links_str,
             parse_mode=ParseMode.HTML, disable_web_page_preview=True
