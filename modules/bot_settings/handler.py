@@ -20,7 +20,9 @@ from .actions import (
     process_and_save_value, back_to_management_menu,
     show_bot_texts_menu, prompt_for_start_text, process_start_text, back_to_bot_texts_menu, GET_START_TEXT,
     prompt_for_gift_text, process_gift_text, GET_GIFT_TEXT,
-    ADMIN_TEST_ACCOUNT_MENU, GET_HOURS, GET_GB, GET_LIMIT
+    ADMIN_TEST_ACCOUNT_MENU, GET_HOURS, GET_GB, GET_LIMIT,
+    prompt_for_max_configs,
+    GET_MAX_CONFIGS
 )
 from shared.translator import _
 
@@ -175,10 +177,14 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(prompt_for_gb, pattern=r'^admin_test_acc_set_gb$'),
                 CallbackQueryHandler(prompt_for_limit, pattern=r'^admin_test_acc_set_limit$'),
                 CallbackQueryHandler(back_to_management_menu, pattern=r'^admin_test_acc_back$'),
+                CallbackQueryHandler(prompt_for_max_configs, pattern=r'^admin_test_acc_set_max_configs$'),
+                
             ],
             GET_HOURS: [MessageHandler(filters.TEXT & ~filters.COMMAND, process_and_save_value)],
             GET_GB: [MessageHandler(filters.TEXT & ~filters.COMMAND, process_and_save_value)],
             GET_LIMIT: [MessageHandler(filters.TEXT & ~filters.COMMAND, process_and_save_value)],
+            GET_MAX_CONFIGS: [MessageHandler(filters.TEXT & ~filters.COMMAND, process_and_save_value)],
+
         },
         fallbacks=[
             CallbackQueryHandler(back_to_management_menu, pattern=r'^admin_test_acc_back$'),

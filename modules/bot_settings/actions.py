@@ -24,7 +24,7 @@ ADMIN_TEST_ACCOUNT_MENU = 10
 GET_HOURS = 11
 GET_GB = 12
 GET_LIMIT = 13
-
+GET_MAX_CONFIGS = 14
 
 async def show_helper_tools_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     target = update.effective_message
@@ -115,7 +115,8 @@ async def _build_and_send_main_settings_menu(update: Update, context: ContextTyp
     else:
         if update.message: await update.message.delete()
         await context.bot.send_message(chat_id=update.effective_chat.id, text=menu_text, reply_markup=reply_markup, parse_mode=ParseMode.MARKDOWN)
-
+async def prompt_for_max_configs(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await prompt_for_value(update, context, 'test_account_max_configs', "bot_settings.test_account_v2.prompt_for_max_configs")
 
 async def start_bot_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await _build_and_send_main_settings_menu(update, context)
@@ -312,6 +313,7 @@ async def prompt_for_value(update: Update, context: ContextTypes.DEFAULT_TYPE, s
     if setting_key == 'test_account_hours': return GET_HOURS
     if setting_key == 'test_account_gb': return GET_GB
     if setting_key == 'test_account_limit': return GET_LIMIT
+    if setting_key == 'test_account_max_configs': return GET_MAX_CONFIGS
 
 
 async def prompt_for_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -350,6 +352,7 @@ async def process_and_save_value(update: Update, context: ContextTypes.DEFAULT_T
         if setting_key == 'test_account_hours': return GET_HOURS
         if setting_key == 'test_account_gb': return GET_GB
         if setting_key == 'test_account_limit': return GET_LIMIT
+        if setting_key == 'test_account_max_configs': return GET_MAX_CONFIGS
 
     await crud_bot_setting.save_bot_settings({setting_key: value})
     

@@ -169,7 +169,8 @@
       "set_limit": "➕ محدودیت ساخت برای هر کاربر",
       "set_duration": "⏳ زمان سرویس (ساعت)",
       "set_volume": "💾 حجم اکانت تست (GB)",
-      "back_to_tools": "🔙 بازگشت به ابزارها"
+      "set_max_configs": "📡 تعداد کانفیگ",
+      "back": "🔙 بازگشت"
     },
     "plan_management": {
       "manage_unlimited": "💎 مدیریت پلن‌های نامحدود",

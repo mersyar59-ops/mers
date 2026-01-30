@@ -295,28 +295,26 @@ def get_back_to_management_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 async def get_test_account_settings_keyboard() -> InlineKeyboardMarkup:
-    bot_settings = await crud_bot_setting.load_bot_settings()
-    is_enabled = bot_settings.get('is_test_account_enabled', False)
+    """Generate keyboard for test account settings menu."""
+    settings = await crud_bot_setting.load_bot_settings()
+    is_enabled = settings.get('is_test_account_enabled', False)
     
-    # --- FIX: All keys now use the 'keyboards.' namespace ---
     toggle_text = _("keyboards.inline_keyboards.test_account_settings.disable") if is_enabled else _("keyboards.inline_keyboards.test_account_settings.enable")
     toggle_callback = "admin_test_acc_disable" if is_enabled else "admin_test_acc_enable"
     
     keyboard = [
-        [
-            InlineKeyboardButton(toggle_text, callback_data=toggle_callback)
-        ],
+        [InlineKeyboardButton(toggle_text, callback_data=toggle_callback)],
         [
             InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.set_volume"), callback_data="admin_test_acc_set_gb"),
             InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.set_duration"), callback_data="admin_test_acc_set_hours")
         ],
         [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.set_limit"), callback_data="admin_test_acc_set_limit")
+            InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.set_limit"), callback_data="admin_test_acc_set_limit"),
+            InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.set_max_configs"), callback_data="admin_test_acc_set_max_configs")
         ],
-        [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.back_to_tools"), callback_data="admin_test_acc_back")
-        ]
+        [InlineKeyboardButton(_("keyboards.inline_keyboards.test_account_settings.back"), callback_data="admin_test_acc_back")]
     ]
+    
     return InlineKeyboardMarkup(keyboard)
 
 def get_connection_guide_keyboard(is_for_test_account_expired: bool = False) -> InlineKeyboardMarkup:

@@ -282,11 +282,26 @@ def register(app: Application):
                     ~filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.test_account"))}$'), 
                     test_account_actions.get_username_and_create_account
                 )
+            ],
+            test_account_actions.SHOWING_CONFIGS: [
+                CallbackQueryHandler(
+                    test_account_actions.handle_test_connected, 
+                    pattern=r'^test_connected_'
+                ),
+                CallbackQueryHandler(
+                    test_account_actions.handle_test_next_config, 
+                    pattern=r'^test_next_'
+                ),
+                CallbackQueryHandler(
+                    test_account_actions.handle_test_get_sublink, 
+                    pattern=r'^test_sublink_'
+                )
             ]
         },
         fallbacks=unified_fallback,
         conversation_timeout=300,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
         # Standalone data purchase conversation (for reminder notifications)
     standalone_data_purchase_conv = ConversationHandler(
@@ -316,6 +331,7 @@ def register(app: Application):
     app.add_handler(unlimited_purchase_conv, group=1)
     app.add_handler(wallet_conv, group=1)
     app.add_handler(test_account_conv, group=1)
+
 
     app.add_handler(CallbackQueryHandler(guide.show_guides_as_new_message, pattern=r'^show_connection_guides$'), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.shop"))}$'), panel.show_customer_panel), group=1)
