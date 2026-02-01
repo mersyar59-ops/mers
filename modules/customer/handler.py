@@ -16,7 +16,8 @@ from .actions import (
     custom_purchase as custom_purchase_actions,
     unlimited_purchase as unlimited_purchase_actions,
     charge as charge_actions,
-    test_account as test_account_actions
+    test_account as test_account_actions,
+    config_stepper as config_stepper_actions,  # ✅ ADD
 )
 
 
@@ -334,6 +335,7 @@ def register(app: Application):
 
 
     app.add_handler(CallbackQueryHandler(guide.show_guides_as_new_message, pattern=r'^show_connection_guides$'), group=1)
+    app.add_handler(CallbackQueryHandler(config_stepper_actions.handle_cfgnav, pattern=r'^cfgnav:'), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.shop"))}$'), panel.show_customer_panel), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.connection_guide"))}$'), guide.show_guides_to_customer), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.general.back_to_main_menu"))}$'), start), group=1)

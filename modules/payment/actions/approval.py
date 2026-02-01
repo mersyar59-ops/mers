@@ -286,13 +286,34 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
                     [InlineKeyboardButton(_("keyboards.inline_keyboards.general.connection_guide"), callback_data="show_connection_guides")]
                 ])
 
+                # ✅ NEW: Stepper keyboard for configs (Marzban links)
+                stepper_keyboard = None
+                try:
+                    from shared.translator import translator
+                    user_data = await api.get_user_data(marzban_username)
+                    links = (user_data or {}).get("links") or []
+                    if isinstance(links, list) and len(links) > 0:
+                        stepper_keyboard = InlineKeyboardMarkup([
+                            [InlineKeyboardButton(
+                                translator.get("customer.config_stepper.btn_get_configs"),
+                                callback_data=f"cfgnav:{panel_id}:{marzban_username}:0"
+                            )],
+                            [InlineKeyboardButton(
+                                translator.get("keyboards.inline_keyboards.general.connection_guide"),
+                                callback_data="show_connection_guides"
+                            )],
+                        ])
+                except Exception:
+                    stepper_keyboard = None
+
                 await context.bot.send_photo(
                     chat_id=customer_id,
                     photo=bio,
                     caption=caption,
                     parse_mode=ParseMode.MARKDOWN,
-                    reply_markup=guide_keyboard,
+                    reply_markup=stepper_keyboard or guide_keyboard,
                 )
+
 
                 # ✅ ارسال منوی اصلی جداگانه
                 await context.bot.send_message(

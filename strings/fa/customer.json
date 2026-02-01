@@ -2,6 +2,14 @@
   "customer_panel": {
     "shop_welcome": "🛍️ *فــــــــــروشـــــــــــگاه*\n\nاز این بخش می‌توانید سرویس جدید سفارش دهید یا رسید پرداخت خود را ارسال کنید."
   },
+      "config_stepper": {
+    "btn_back_to_sub": "🔙 لینک اشتراک",
+    "btn_back": "⬅️ قبلی",
+    "btn_next": "➡️ بعدی",
+    "btn_get_configs": "📡 دریافت کانفیگ",
+    "hint_get_configs": "👇 برای مشاهده کانفیگ‌ها دکمه زیر را بزنید:",
+    "hint_config_index": "📡 کانفیگ {current} از {total}:"
+    },
   "manual_purchase": {
     "confirm_request": "آیا از درخواست خرید اشتراک جدید اطمینان دارید؟",
     "cancellation_prompt": "برای لغو کلی و بازگ見گشت به منوی اصلی از دکمه زیر استفاده کنید.",
