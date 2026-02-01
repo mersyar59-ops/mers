@@ -362,9 +362,19 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
                     duration=duration_str,
                     expiry=expire_str,
                     sub_url=sub_url)
-        
+
+        link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+        panel_id = link.panel_id if link else None
+
+        cfg_btn = None
+        if panel_id:
+            cfg_btn = InlineKeyboardButton(
+                _("customer.config_stepper.btn_get_configs"),
+                callback_data=f"cfgnav:{panel_id}:{marzban_username}:-1"
+            )
+
         auto_renew_is_on = await crud_marzban_link.is_auto_renew_enabled(user_id, marzban_username)
-        
+
         if auto_renew_is_on:
             auto_renew_text = _("keyboards.buttons.auto_renew_active")
             auto_renew_callback = f"toggle_autorenew_off:{marzban_username}"
@@ -386,7 +396,13 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
             ],
             [InlineKeyboardButton(_("keyboards.buttons.back_to_main_menu"), callback_data="customer_back_to_main_menu")]
         ]
+
+        if cfg_btn:
+            keyboard_rows.insert(2, [cfg_btn])
+
+        keyboard_rows = [r for r in keyboard_rows if r]
         keyboard = InlineKeyboardMarkup(keyboard_rows)
+
 
     await message_to_edit.edit_text(message, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
     # Store message_id for cleanup
