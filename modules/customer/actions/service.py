@@ -3,6 +3,8 @@ import datetime
 import jdatetime
 import logging
 import asyncio
+from shared.translator import translator
+
 from collections import defaultdict
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler
@@ -369,9 +371,12 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
         cfg_btn = None
         if panel_id:
             cfg_btn = InlineKeyboardButton(
-                _("customer.config_stepper.btn_get_configs"),
-                callback_data=f"cfgnav:{panel_id}:{marzban_username}:-1"
+                translator.get("customer.customer_service.btn_service_connection"),
+                callback_data=f"service_cfgnav:{panel_id}:{marzban_username}:-1"
             )
+                
+
+
 
         auto_renew_is_on = await crud_marzban_link.is_auto_renew_enabled(user_id, marzban_username)
 
@@ -384,24 +389,24 @@ async def display_service_details(user_id: int, message_to_edit, context: Contex
 
         keyboard_rows = [
             [
-                InlineKeyboardButton(_("keyboards.buttons.request_renewal"), callback_data=f"customer_renew_request_{marzban_username}"),
-                InlineKeyboardButton(_("keyboards.buttons.purchase_data"), callback_data=f"purchase_data_{marzban_username}")
-            ],
-            [
+                InlineKeyboardButton(_("keyboards.buttons.purchase_data"), callback_data=f"purchase_data_{marzban_username}"),
                 InlineKeyboardButton(auto_renew_text, callback_data=auto_renew_callback)
             ],
             [
-                InlineKeyboardButton(_("keyboards.buttons.reset_subscription"), callback_data=f"customer_reset_sub_{marzban_username}"),
+                cfg_btn,
+                InlineKeyboardButton(_("keyboards.buttons.reset_subscription"), callback_data=f"customer_reset_sub_{marzban_username}")
+            ],
+            [
+                InlineKeyboardButton(_("keyboards.buttons.request_renewal"), callback_data=f"customer_renew_request_{marzban_username}"),
                 InlineKeyboardButton(_("keyboards.buttons.request_delete"), callback_data=f"request_delete_{marzban_username}")
             ],
-            [InlineKeyboardButton(_("keyboards.buttons.back_to_main_menu"), callback_data="customer_back_to_main_menu")]
+            [
+                InlineKeyboardButton(_("keyboards.buttons.back_to_main_menu"), callback_data="customer_back_to_main_menu")
+            ]
         ]
-
-        if cfg_btn:
-            keyboard_rows.insert(2, [cfg_btn])
-
-        keyboard_rows = [r for r in keyboard_rows if r]
+        keyboard_rows = [r for r in keyboard_rows if r and all(r)]
         keyboard = InlineKeyboardMarkup(keyboard_rows)
+
 
 
     await message_to_edit.edit_text(message, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)

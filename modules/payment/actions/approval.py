@@ -278,8 +278,8 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
                 caption += _("financials_payment.user_creation_success_message_duration", duration=duration_days) + user_limit_text
                 caption += _("financials_payment.user_creation_success_connection_intro")
                 caption += f"\n`{subscription_url}`\n"
-                caption += _("financials_payment.user_creation_success_link_guide")
-                caption += _("financials_payment.user_creation_success_qr_guide")
+                caption += "\n\n" + _("customer.config_stepper.sub_link_warning")
+
 
                 # ✅ دکمه راهنمای اتصال
                 guide_keyboard = InlineKeyboardMarkup([

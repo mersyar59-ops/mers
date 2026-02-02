@@ -71,13 +71,18 @@ def _build_caption(panel_name: str, username: str, volume_text: str, duration_da
 
     if is_sub:
         caption += translator.get("financials_payment.user_creation_success_connection_intro")
-        caption += f"\n`{link}`\n"
+        caption += f"\n\n`{link}`"
         caption += "\n\n" + translator.get("customer.config_stepper.hint_get_configs")
-        caption += translator.get("financials_payment.user_creation_success_link_guide")
-        caption += translator.get("financials_payment.user_creation_success_qr_guide")
+        
     else:
-        caption += "\n\n" + translator.get("customer.config_stepper.hint_config_index", current=idx + 1, total=total)
-        caption += f"\n`{link}`\n"
+        caption += "\n\n" + translator.get(
+            "customer.config_stepper.hint_config_index",
+            current=idx + 1,
+            total=total
+        )
+        caption += f"\n`{link}`"
+        caption += "\n\n" + translator.get("customer.config_stepper.sub_link_warning")
+
 
     return caption
 

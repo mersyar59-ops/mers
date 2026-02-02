@@ -8,6 +8,7 @@
     "btn_next": "➡️ بعدی",
     "btn_get_configs": "📡 دریافت کانفیگ",
     "hint_get_configs": "👇 برای مشاهده کانفیگ‌ها دکمه زیر را بزنید:",
+   "sub_link_warning": "⚠️ **در صورت مشکل در اتصال با لینک اشتراک، از کانفیگ‌ها استفاده کنید ⬇️📥**",
     "hint_config_index": "📡 کانفیگ {current} از {total}:"
     },
   "manual_purchase": {
@@ -166,6 +167,7 @@
     "discount_cancelled": "❌ انصراف از وارد کردن کد تخفیف."
   },
   "customer_service": {
+    "btn_service_connection": "📡 اتصال و کانفیگ‌ها",
     "loading": "در حال بررسی سرویس‌های شما...",
     "no_service_linked": "سرویسی به حساب تلگرام شما متصل نیست.",
     "panel_connection_error": "❌ خطا در ارتباط با پنل. لطفاً بعداً تلاش کنید.",

@@ -8,6 +8,7 @@ from telegram.ext import (
     CallbackQueryHandler, filters, CommandHandler, ContextTypes
 )
 from telegram.ext.filters import BaseFilter
+from modules.customer.actions import service_config_stepper as service_config_stepper_actions
 
 from shared.translator import _
 from .actions import (
@@ -342,6 +343,8 @@ def register(app: Application):
     app.add_handler(CallbackQueryHandler(renewal.handle_renewal_request, pattern=r'^customer_renew_request_'), group=1)
     app.add_handler(CallbackQueryHandler(renewal.handle_renew_same_plan, pattern=r'^renew_same_'), group=1)
     app.add_handler(CallbackQueryHandler(renewal.handle_renew_new_plan, pattern=r'^renew_new_'), group=1)
+    app.add_handler(CallbackQueryHandler(service_config_stepper_actions.handle_service_cfgnav, pattern=r'^service_cfgnav:'), group=1)
+
         
     
     app.add_handler(CallbackQueryHandler(_gatekeeper(panel.show_customer_panel, not_in_builder_mode_filter), pattern=r'^customer_shop$'), group=1)
