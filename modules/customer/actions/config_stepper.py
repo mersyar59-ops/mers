@@ -81,7 +81,8 @@ def _build_caption(panel_name: str, username: str, volume_text: str, duration_da
             total=total
         )
         caption += f"\n`{link}`"
-        caption += "\n\n" + translator.get("customer.config_stepper.sub_link_warning")
+        caption += "\n\n" + translator.get("customer.config_stepper.config_after_connect_hint")
+
 
 
     return caption

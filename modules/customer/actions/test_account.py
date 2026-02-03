@@ -7,6 +7,8 @@ import qrcode
 import io
 import html
 import re
+from telegram import InputMediaPhoto
+
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -352,34 +354,28 @@ async def get_username_and_create_account(update: Update, context: ContextTypes.
 
 
 async def _send_config_message(
-    update: Update, 
-    context: ContextTypes.DEFAULT_TYPE, 
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
     is_first: bool = False,
     edit_message_id: int = None
 ) -> None:
-    """Send or edit config message."""
+    """Send or edit config message (no flicker)."""
     test_data = context.user_data.get('test_account', {})
-    
     if not test_data:
         return
-    
+
     links = test_data.get('links', [])
     current_index = test_data.get('current_index', 0)
     username = test_data.get('username', '')
     total_configs = len(links)
-    
+
     if current_index >= total_configs:
         return
-    
+
     current_link = links[current_index]
     config_type = _detect_config_type(current_link)
-    
-    # Build message
-    if is_first:
-        header = translator.get("customer.test_account.interactive_header")
-    else:
-        header = ""
-    
+
+    header = translator.get("customer.test_account.interactive_header") if is_first else ""
     message_text = translator.get(
         "customer.test_account.config_display",
         header=header,
@@ -388,19 +384,14 @@ async def _send_config_message(
         config_type=config_type,
         config_link=html.escape(current_link)
     )
-    
+
     inline_keyboard = _get_config_keyboard(username, current_index, total_configs)
     qr_image = _generate_qr_image(current_link)
-    
+
     chat_id = test_data.get('chat_id', update.effective_chat.id)
-    
-    if edit_message_id:
-        try:
-            await context.bot.delete_message(chat_id=chat_id, message_id=edit_message_id)
-        except:
-            pass
-    
-    # ✨ NEW: Send reply keyboard only on first config
+    last_message_id = test_data.get('last_message_id')
+
+    # Send reply keyboard only on first config
     if is_first:
         from shared.keyboards import get_back_to_main_menu_keyboard
         await context.bot.send_message(
@@ -408,7 +399,36 @@ async def _send_config_message(
             text=translator.get("customer.test_account.testing_hint"),
             reply_markup=get_back_to_main_menu_keyboard()
         )
-    
+
+    # Edit existing message to avoid flicker
+    if last_message_id:
+        try:
+            if qr_image:
+                qr_image.seek(0)
+                media = InputMediaPhoto(
+                    media=qr_image,
+                    caption=message_text,
+                    parse_mode=ParseMode.HTML
+                )
+                await context.bot.edit_message_media(
+                    chat_id=chat_id,
+                    message_id=last_message_id,
+                    media=media,
+                    reply_markup=inline_keyboard
+                )
+            else:
+                await context.bot.edit_message_caption(
+                    chat_id=chat_id,
+                    message_id=last_message_id,
+                    caption=message_text,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=inline_keyboard
+                )
+            return
+        except Exception:
+            pass
+
+    # First time (or fallback): send new
     if qr_image:
         sent_msg = await context.bot.send_photo(
             chat_id=chat_id,
@@ -425,7 +445,7 @@ async def _send_config_message(
             reply_markup=inline_keyboard,
             disable_web_page_preview=True
         )
-    
+
     context.user_data['test_account']['last_message_id'] = sent_msg.message_id
 
 

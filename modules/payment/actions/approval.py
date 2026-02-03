@@ -206,7 +206,54 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
             
     except Exception as e:
         LOGGER.error(f"Failed to create/upgrade Marzban user for invoice #{invoice_id}: {e}", exc_info=True)
-        await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('financials_payment.error_creating_user_in_marzban')}")
+
+        # notify customer
+        try:
+            await context.bot.send_message(
+                chat_id=customer_id,
+                text=_("financials_payment.error_creating_user_in_marzban"),
+                parse_mode=ParseMode.HTML,
+                reply_markup=await get_customer_main_menu_keyboard(customer_id),
+            )
+        except Exception as ex:
+            LOGGER.error(f"Failed to notify customer {customer_id} on invoice #{invoice_id}: {ex}", exc_info=True)
+
+        # notify admin
+        try:
+            await context.bot.send_message(
+                chat_id=admin_user.id,
+                text=(
+                    f"❌ Create user failed\n"
+                    f"invoice=<code>{invoice_id}</code>\n"
+                    f"user=<code>{marzban_username}</code>\n"
+                    f"panel=<b>{panel_name}</b>\n"
+                    f"error=<code>{str(e)}</code>"
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception as ex:
+            LOGGER.error(f"Failed to notify admin {admin_user.id} on invoice #{invoice_id}: {ex}", exc_info=True)
+
+        # log channel
+        try:
+            await send_log(
+                context.bot,
+                (
+                    f"❌ Create user failed | "
+                    f"invoice=<code>{invoice_id}</code> | "
+                    f"user=<code>{marzban_username}</code> | "
+                    f"panel=<b>{panel_name}</b> | "
+                    f"error=<code>{str(e)}</code>"
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception as ex:
+            LOGGER.error(f"Failed to send log for invoice #{invoice_id}: {ex}", exc_info=True)
+
+        await query.edit_message_caption(
+            caption=f"{query.message.caption}\n\n{_('financials_payment.error_creating_user_in_marzban')}",
+            parse_mode=ParseMode.HTML
+        )
         return
     
     # ذخیره اطلاعات
