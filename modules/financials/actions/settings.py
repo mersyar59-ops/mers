@@ -38,8 +38,7 @@ async def show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
     
     keyboard_rows = [
         [
-            InlineKeyboardButton(_("financials_settings.button_payment_settings"), callback_data="show_payment_methods"),
-            InlineKeyboardButton(_("financials_settings.button_plan_management"), callback_data="show_plan_management")
+            InlineKeyboardButton(_("financials_settings.button_payment_settings"), callback_data="show_payment_methods")
         ]
     ]
 

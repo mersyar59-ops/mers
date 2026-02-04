@@ -15,6 +15,8 @@ from shared.keyboards import get_back_to_main_menu_keyboard, get_customer_shop_k
 from database.crud import user as crud_user
 from modules.marzban.actions.data_manager import normalize_username
 from shared.translator import _
+from database.crud import duration_tier as crud_duration
+
 # ✨ NEW IMPORTS FOR MULTI-PANEL ARCHITECTURE
 from typing import Optional, Dict, Any
 from core.panel_api.marzban import MarzbanPanel
@@ -246,25 +248,44 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
     plan = context.user_data['custom_plan']
     user_id = update.effective_user.id
     
-    # Calculate price
+    # Load settings and tiers
     financial_settings = await crud_financial.load_financial_settings()
-    tiers = await crud_volumetric.get_all_pricing_tiers()
-    base_daily_price = financial_settings.base_daily_price or 0
-    base_fee = duration * base_daily_price
+    volume_tiers = await crud_volumetric.get_all_pricing_tiers()
+    duration_tiers = await crud_duration.get_all_duration_tiers()
+    
+    # Calculate VOLUME price (tiered)
     data_fee = 0
     remaining_volume = plan['volume']
     last_tier_limit = 0
-    for tier in tiers:
+    for tier in volume_tiers:
         tier_limit, tier_price = tier.volume_limit_gb, tier.price_per_gb
         volume_in_this_tier = max(0, min(remaining_volume, tier_limit - last_tier_limit))
         data_fee += volume_in_this_tier * tier_price
         remaining_volume -= volume_in_this_tier
         last_tier_limit = tier_limit
         if remaining_volume <= 0: break
-    if remaining_volume > 0 and tiers:
-        last_tier_price = tiers[-1].price_per_gb
-        data_fee += remaining_volume * last_tier_price
+    if remaining_volume > 0 and volume_tiers:
+        data_fee += remaining_volume * volume_tiers[-1].price_per_gb
+    
+    # Calculate DURATION price (tiered) with multiplier
+    DURATION_MULTIPLIER = 1.5  # ضریب قیمت زمانی
+    
+    if duration_tiers:
+        base_fee = crud_duration.calculate_duration_price(duration, duration_tiers)
+        base_fee = int(base_fee * DURATION_MULTIPLIER)
+    else:
+        base_daily_price = financial_settings.base_daily_price or 1000
+        base_fee = int(duration * base_daily_price * DURATION_MULTIPLIER)
+    
+    # Final price
     raw_price = base_fee + data_fee
+    # AUTO DISCOUNT FOR HIGH VOLUME
+    AUTO_DISCOUNT_VOLUME_GB = 100
+    AUTO_DISCOUNT_AMOUNT = 20000  # تومان
+
+    if plan['volume'] >= AUTO_DISCOUNT_VOLUME_GB:
+        raw_price -= AUTO_DISCOUNT_AMOUNT
+
     total_price = round(raw_price / 5000) * 5000
     
     context.user_data['custom_plan']['price'] = total_price

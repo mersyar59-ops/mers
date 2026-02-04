@@ -4,6 +4,9 @@ from telegram import Update, error
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 
+
+from telegram import ReplyKeyboardMarkup, KeyboardButton
+
 from shared.keyboards import (
     get_settings_and_tools_keyboard, get_helper_tools_keyboard,
     get_test_account_settings_keyboard, get_cancel_keyboard
@@ -26,6 +29,22 @@ GET_GB = 12
 GET_LIMIT = 13
 GET_MAX_CONFIGS = 14
 
+def _get_settings_and_tools_keyboard_with_plan_management():
+    base_kb = get_settings_and_tools_keyboard()
+    plan_btn_text = _("financials_settings.button_plan_management")
+
+    rows = []
+    for row in base_kb.keyboard:
+        rows.append([KeyboardButton(b.text) for b in row])
+
+    # insert a single row after "تنظیمات ربات / تنظیمات مالی"
+    if len(rows) >= 2:
+        rows.insert(2, [KeyboardButton(plan_btn_text)])
+    else:
+        rows.append([KeyboardButton(plan_btn_text)])
+
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+    
 async def show_helper_tools_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     target = update.effective_message
     if not target:
@@ -51,7 +70,8 @@ async def back_to_settings_menu(update: Update, context: ContextTypes.DEFAULT_TY
         await context.bot.send_message(
             chat_id=chat_id,
             text=_("bot_settings.back_to_settings_menu"),
-            reply_markup=get_settings_and_tools_keyboard()
+            reply_markup=_get_settings_and_tools_keyboard_with_plan_management()
+
         )
 
     return ConversationHandler.END
@@ -193,7 +213,8 @@ async def process_channel_id(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(
         _("bot_settings.channel_id_updated", id=f"`{channel_id}`"), 
         parse_mode=ParseMode.MARKDOWN, 
-        reply_markup=get_settings_and_tools_keyboard()
+        reply_markup=_get_settings_and_tools_keyboard_with_plan_management()
+
     )
     return ConversationHandler.END
 
@@ -397,7 +418,8 @@ async def end_conv_and_show_settings_menu(update: Update, context: ContextTypes.
     
     await update.message.reply_text(
         translator.get("bot_settings.welcome_to_settings_and_tools"),
-        reply_markup=get_settings_and_tools_keyboard()
+        reply_markup=_get_settings_and_tools_keyboard_with_plan_management()
+
     )
     
     # This is the crucial part that ends the conversation
@@ -425,7 +447,8 @@ async def show_settings_and_tools_menu(update: Update, context: ContextTypes.DEF
     
     await update.message.reply_text(
         translator.get("bot_settings.welcome_to_settings_and_tools"),
-        reply_markup=get_settings_and_tools_keyboard()
+        reply_markup=_get_settings_and_tools_keyboard_with_plan_management()
+
     )
 
 async def toggle_sub_creation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -580,3 +603,4 @@ async def back_to_bot_texts_menu(update: Update, context: ContextTypes.DEFAULT_T
         parse_mode=ParseMode.HTML
     )
     return ConversationHandler.END
+

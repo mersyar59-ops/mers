@@ -1,6 +1,7 @@
-# FILE: modules/financials/handler.py (نسخه نهایی و کاملاً اصلاح شده)
+# FILE: modules/financials/handler.py
 
 import logging
+import re
 from telegram.ext import (
     Application, CallbackQueryHandler, MessageHandler, 
     filters, ConversationHandler, CommandHandler
@@ -16,7 +17,8 @@ from .actions.settings import (
 )
 from .actions import (
     unlimited_plans_admin, 
-    volumetric_plans_admin, 
+    volumetric_plans_admin,
+    duration_plans_admin,  # ✅ NEW
     wallet_admin, 
     balance_management,
     gift,
@@ -31,14 +33,10 @@ def register(application: Application):
     """
     Registers handlers for the ADMIN financial settings panel.
     """
-    from shared.callbacks import main_menu_fallback # <-- FIX 1: Import correct function
+    from shared.callbacks import main_menu_fallback
     
     LOGGER.info("Registering financials settings module handlers...")
     
-    # We use main_menu_fallback as the universal cancel command handler
-    cancel_fallback = [CommandHandler('cancel', main_menu_fallback)]
-
-        # We use main_menu_fallback as the universal cancel command handler
     cancel_fallback = [CommandHandler('cancel', main_menu_fallback)]
 
     # Discount codes
@@ -51,15 +49,17 @@ def register(application: Application):
     application.add_handler(CallbackQueryHandler(discount.delete_discount_execute, pattern=r'^discount_delete_confirm_'))
 
     # --- Attaching fallbacks to imported ConversationHandlers ---
-    # These handlers were defined in other files with fallbacks=[]
     card_settings_conv.fallbacks.extend(cancel_fallback)
     plan_name_settings_conv.fallbacks.extend(cancel_fallback)
     unlimited_plans_admin.add_unlimited_plan_conv.fallbacks.extend(cancel_fallback)
-    volumetric_plans_admin.edit_base_price_conv.fallbacks.extend(cancel_fallback)
+
     volumetric_plans_admin.add_tier_conv.fallbacks.extend(cancel_fallback)
     volumetric_plans_admin.edit_tier_conv.fallbacks.extend(cancel_fallback)
     wallet_admin.edit_amounts_conv.fallbacks.extend(cancel_fallback)
-    # Note: We are ignoring get_admin_fallbacks() for simplicity and consistency
+    
+    # ✅ NEW: Duration tier fallbacks
+    duration_plans_admin.add_duration_tier_conv.fallbacks.extend(cancel_fallback)
+    duration_plans_admin.edit_duration_tier_conv.fallbacks.extend(cancel_fallback)
 
     # --- Conversation Handler for Balance Management ---
     balance_management_conv = ConversationHandler(
@@ -136,17 +136,24 @@ def register(application: Application):
     application.add_handler(card_settings_conv)
     application.add_handler(plan_name_settings_conv)
     application.add_handler(unlimited_plans_admin.add_unlimited_plan_conv)
-    application.add_handler(volumetric_plans_admin.edit_base_price_conv)
+
     application.add_handler(volumetric_plans_admin.add_tier_conv)
     application.add_handler(volumetric_plans_admin.edit_tier_conv)
     application.add_handler(wallet_admin.edit_amounts_conv)
     application.add_handler(balance_management_conv)
     application.add_handler(gift_management_conv)
+    
+    # ✅ NEW: Duration tier handlers
+    application.add_handler(duration_plans_admin.add_duration_tier_conv)
+    application.add_handler(duration_plans_admin.edit_duration_tier_conv)
 
     # --- Register Standalone Handlers ---
     financial_settings_btn = f'^{_("keyboards.settings_and_tools.financial_settings")}$'
     
-    standalone_handlers = [
+    standalone_handlers = [    
+    
+        MessageHandler(filters.Regex(f'^{re.escape(_("financials_settings.button_plan_management"))}$'), show_plan_management_menu),
+
         MessageHandler(filters.Regex(financial_settings_btn), show_financial_menu),
         CallbackQueryHandler(show_payment_methods_menu, pattern=r'^show_payment_methods$'),
         CallbackQueryHandler(show_plan_management_menu, pattern=r'^show_plan_management$'),
@@ -161,6 +168,13 @@ def register(application: Application):
         CallbackQueryHandler(volumetric_plans_admin.manage_volumetric_plans_menu, pattern=r'^admin_manage_volumetric$'),
         CallbackQueryHandler(volumetric_plans_admin.confirm_delete_tier, pattern=r'^vol_delete_tier_'),
         CallbackQueryHandler(volumetric_plans_admin.execute_delete_tier, pattern=r'^vol_do_delete_tier_'),
+        
+        
+        # ✅ NEW: Duration tier handlers
+        CallbackQueryHandler(duration_plans_admin.manage_duration_plans_menu, pattern=r'^admin_manage_duration$'),
+        CallbackQueryHandler(duration_plans_admin.confirm_delete_tier, pattern=r'^dur_delete_tier_'),
+        CallbackQueryHandler(duration_plans_admin.execute_delete_tier, pattern=r'^dur_do_delete_tier_'),
+        
         CallbackQueryHandler(show_coming_soon, pattern=r'^coming_soon$'),
     ]
     application.add_handlers(standalone_handlers)

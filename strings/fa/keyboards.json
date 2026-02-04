@@ -3,7 +3,13 @@
     "back_to_main": "🔙 بازگشت به منوی اصلی",
     "cancel": "❌ لغو عملیات",
     "confirm": "✅ تایید",
-    "back": "🔙 بازگشت"
+    "back": "🔙 بازگشت",
+
+            "manage_unlimited": "💎 پلن‌های نامحدود",
+        "manage_volumetric": "📦 قیمت حجمی",
+        "manage_duration": "⏱ قیمت زمانی",
+        "set_plan_names": "✏️ نام پلن‌ها",
+        "back_to_financial_settings": "🔙 بازگشت"
   },
   "buttons": {
     "service_status_active": "🟢 سرویس: {username}",
@@ -176,6 +182,7 @@
       "manage_unlimited": "💎 مدیریت پلن‌های نامحدود",
       "manage_volumetric": "💡 مدیریت پلن‌های حجمی",
       "set_plan_names": "✏️ تنظیم نام پلن‌ها",
+      "manage_duration": "⏱️ مدیریت پلن‌های زمانی",
       "back_to_financial_settings": "🔙 بازگشت به تنظیمات مالی"
     },
     "general": {

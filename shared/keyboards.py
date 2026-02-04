@@ -226,11 +226,11 @@ def get_notes_management_keyboard() -> ReplyKeyboardMarkup:
 
 def get_financial_settings_keyboard() -> ReplyKeyboardMarkup:
     keyboard = [
-        # --- FIX: All keys now use the 'keyboards.' namespace ---
-        [KeyboardButton(_("keyboards.financial_settings.payment_settings")), KeyboardButton(_("keyboards.financial_settings.sales_plan_management"))],
+        [KeyboardButton(_("keyboards.financial_settings.payment_settings"))],
         [KeyboardButton(_("keyboards.financial_settings.back_to_settings"))]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
 
 
 # FILE: shared/keyboards.py
@@ -273,16 +273,19 @@ def get_payment_methods_keyboard() -> InlineKeyboardMarkup:
 
 def get_plan_management_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
-        # --- FIX: All keys now use the 'keyboards.' namespace ---
         [
             InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_unlimited"), callback_data="admin_manage_unlimited"),
             InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_volumetric"), callback_data="admin_manage_volumetric")
+        ],
+        # ✅ NEW: Duration tier management button
+        [
+            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_duration"), callback_data="admin_manage_duration")
         ],
         [
             InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.set_plan_names"), callback_data="admin_set_plan_names")
         ],
         [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.back_to_financial_settings"), callback_data="back_to_financial_settings")
+            InlineKeyboardButton(_("keyboards.settings_and_tools.back_to_main_menu"),callback_data="back_to_main_settings")
         ]
     ]
     return InlineKeyboardMarkup(keyboard)

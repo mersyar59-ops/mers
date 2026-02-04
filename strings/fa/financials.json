@@ -92,7 +92,7 @@
   },
   "financials_volumetric": {
     "menu_title": "💡 *مدیریت پلن‌های حجمی*\n\n",
-    "base_price_section": "⚙️ *هزینه پایه:*\nروزانه: {price}\n\n",
+    "base_price_section": "⚙️ *قیمت نهایی بر اساس پلن‌های زمانی محاسبه می‌شود*\n\n",
     "price_toman": "`{price:,}` تومان",
     "not_set": "`تنظیم نشده`",
     "button_edit_base_price": "✏️ ویرایش قیمت پایه روزانه",
@@ -360,6 +360,61 @@
     "customer_code_used_up": "❌ ظرفیت استفاده از این کد تمام شده.",
     "customer_code_not_for_you": "❌ این کد تخفیف برای شما نیست.",
     "customer_code_applied": "✅ کد تخفیف اعمال شد!\n\nتخفیف: {discount}\nقیمت نهایی: {final_price} تومان"
+  },
+    "financials_duration": {
+    "menu_title": "⏱ *مدیریت قیمت‌گذاری زمانی*\n\n",
+    "tiers_section_title": "📊 *پله‌های قیمت‌گذاری:*\n",
+    "no_tiers_defined": "❌ هنوز پله‌ای تعریف نشده.\n",
+    "tier_list_item": "📍 تا {limit} روز: {price} تومان/روز",
+    
+    "button_edit": "✏️ ویرایش",
+    "button_delete": "🗑 حذف",
+    "button_add_new_tier": "➕ افزودن پله جدید",
+    "button_confirm_save": "✅ ذخیره",
+    "button_cancel_add": "❌ انصراف",
+    "button_confirm_delete": "🗑 بله، حذف شود",
+    "button_cancel_delete": "↩️ انصراف",
+    
+    "add_tier_title": "➕ *افزودن پله زمانی جدید*\n\n",
+    "step1_ask_name": "📝 نام پله را وارد کنید:\n(مثال: کوتاه‌مدت، میان‌مدت، بلندمدت)",
+    "step2_ask_limit": "📊 سقف روز این پله را وارد کنید:\n(مثال: 30)",
+    "step3_ask_price": "💰 قیمت هر روز را به تومان وارد کنید:\n(مثال: 1000)",
+    
+    "confirm_prompt_title": "📋 *خلاصه پله جدید:*\n\n",
+    "confirm_name": "▪️ نام: *{name}*\n",
+    "confirm_limit": "▪️ سقف: *{limit} روز*\n",
+    "confirm_price": "▪️ قیمت: *{price} تومان/روز*\n\n",
+    "confirm_prompt_question": "آیا تایید می‌کنید؟",
+    
+    "edit_tier_title": "✏️ *ویرایش پله: {name}*\n\n",
+    "current_value": "📍 مقدار فعلی: `{value}`\n",
+    "step1_ask_new_name": "نام جدید را وارد کنید یا /skip بزنید:",
+    "step2_ask_new_limit": "سقف روز جدید را وارد کنید یا /skip بزنید:",
+    "step3_ask_new_price": "قیمت جدید را وارد کنید یا /skip بزنید:",
+    
+    "confirm_edit_prompt_title": "📋 *خلاصه تغییرات:*\n\n",
+    "confirm_edit_question": "آیا تغییرات را ذخیره می‌کنید؟",
+    
+    "delete_confirm_prompt": "⚠️ آیا از حذف پله *{name}* مطمئن هستید؟",
+    
+    "saving": "در حال ذخیره...",
+    "saving_changes": "در حال ذخیره تغییرات...",
+    "deleting": "در حال حذف...",
+    
+    "add_success": "✅ پله جدید با موفقیت اضافه شد.",
+    "add_failed": "❌ خطا در افزودن پله.",
+    "add_cancelled": "❌ افزودن پله لغو شد.",
+    "edit_success": "✅ پله با موفقیت ویرایش شد.",
+    "edit_failed": "❌ خطا در ویرایش پله.",
+    "edit_cancelled": "❌ ویرایش پله لغو شد.",
+    "delete_success": "✅ پله با موفقیت حذف شد.",
+    "delete_failed": "❌ خطا در حذف پله.",
+    
+    "tier_not_found": "پله پیدا نشد!",
+    "error_tier_info_lost": "❌ اطلاعات پله از دست رفت.",
+    "invalid_limit": "❌ لطفاً یک عدد صحیح مثبت وارد کنید.",
+    "invalid_price": "❌ لطفاً یک عدد صحیح غیرمنفی وارد کنید.",
+    "price_toman": "{price} تومان"
   }
 
 }

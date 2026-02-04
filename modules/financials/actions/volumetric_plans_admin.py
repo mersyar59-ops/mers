@@ -32,7 +32,7 @@ async def manage_volumetric_plans_menu(update: Update, context: ContextTypes.DEF
 
     base_price_str = _("financials_volumetric.price_toman", price=base_price) if base_price is not None else _("financials_volumetric.not_set")
     text += _("financials_volumetric.base_price_section", price=base_price_str)
-    keyboard_rows.append([InlineKeyboardButton(_("financials_volumetric.button_edit_base_price"), callback_data="vol_edit_base_price")])
+
     keyboard_rows.append([InlineKeyboardButton(" ", callback_data="noop")])
 
     text += _("financials_volumetric.tiers_section_title")

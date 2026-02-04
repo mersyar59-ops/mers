@@ -1,5 +1,5 @@
 from .base import Base
-
+from .duration_tier import DurationTier
 from .user import User
 from .panel_credential import PanelCredential
 from .marzban_link import MarzbanTelegramLink
@@ -24,7 +24,7 @@ __all__ = [
     "Base", "User", "PanelCredential", "MarzbanTelegramLink",
     "UserNote", "BotManagedUser", "TemplateConfig", "NonRenewalUser",
     "PendingInvoice", "Broadcast", "FinancialSetting", "Guide",
-    "UnlimitedPlan", "VolumetricTier", "AdminDailyNote",
-    "BotSetting", "Admin"
-    "DiscountCode", "DiscountType"
+    "UnlimitedPlan", "VolumetricTier", "DurationTier", "AdminDailyNote",  # ✅ اضافه شد
+    "BotSetting", "Admin",  # ✅ کاما اضافه شد
+    "DiscountCode", "DiscountType", "UserAlert", "AlertType"  # ✅ کامل شد
 ]
