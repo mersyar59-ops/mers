@@ -601,7 +601,7 @@ async def approve_payment(update: Update, context: ContextTypes.DEFAULT_TYPE, au
         await _approve_manual_invoice(context, invoice, query, admin_user)
     elif invoice_type == "DATA_TOP_UP":
         await _approve_data_top_up(context, invoice, query, admin_user)
-    elif invoice_type in ["NEW_USER_CUSTOM", "NEW_USER_UNLIMITED"]:
+    elif invoice_type in ["NEW_USER_CUSTOM", "NEW_USER_UNLIMITED", "NEW_USER_PRESET"]:
         await _approve_new_user_creation(context, invoice, query, admin_user)
     elif invoice_type == "RENEWAL":
         await _approve_renewal(context, invoice, query, admin_user)

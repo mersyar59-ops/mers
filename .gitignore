@@ -32,4 +32,4 @@ CLAUDE_CONTEXT.md
 project_health_check.py
 health_report.txt
 fix_allow_reentry.py
-_backup_*/
+_backup_*/log.txt

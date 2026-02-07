@@ -13,6 +13,8 @@ LOGGER = logging.getLogger(__name__)
 CALLBACK_CHARGE_WALLET = "wallet_charge_start"
 CALLBACK_WALLET_HISTORY = "coming_soon"
 CALLBACK_WALLET_CLOSE = "wallet_close"
+CALLBACK_SEND_RECEIPT = "customer_send_receipt"
+
 
 DISPLAY_PANEL = 0
 
@@ -48,11 +50,13 @@ async def _get_wallet_panel_content(user_id: int):
 
     keyboard = [
         [InlineKeyboardButton(_("wallet.button_charge"), callback_data=CALLBACK_CHARGE_WALLET)],
-        [InlineKeyboardButton(_("wallet.button_history"), callback_data=CALLBACK_WALLET_HISTORY)],
+        [InlineKeyboardButton(_("wallet.button_send_receipt"), callback_data="customer_send_receipt")],
         [InlineKeyboardButton(_("wallet.button_close"), callback_data=CALLBACK_WALLET_CLOSE)],
     ]
+
     reply_markup = InlineKeyboardMarkup(keyboard)
     return text, reply_markup
+
 
 async def close_wallet_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query

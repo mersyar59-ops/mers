@@ -28,40 +28,57 @@ CHOOSE_INVOICE, GET_RECEIPT_PHOTO = range(2)
 
 async def start_receipt_from_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     user_id = update.effective_user.id
-    processing_message = await update.message.reply_text(_("customer.receipt.checking_invoices"), reply_markup=ReplyKeyboardRemove())
-    
+
+    if update.callback_query:
+        query = update.callback_query
+        await query.answer()
+        msg = query.message
+    else:
+        msg = update.message
+
+    processing_message = await msg.reply_text(
+        _("customer.receipt.checking_invoices"),
+        reply_markup=ReplyKeyboardRemove()
+    )
+
     pending_invoices = await crud_invoice.get_pending_invoices_for_user(user_id)
     await processing_message.delete()
 
     if not pending_invoices:
-        await update.message.reply_text(_("customer.receipt.no_pending_invoices"), reply_markup=await get_customer_shop_keyboard())
+        await msg.reply_text(
+            _("customer.receipt.no_pending_invoices"),
+            reply_markup=await get_customer_shop_keyboard()
+        )
         return ConversationHandler.END
 
     if len(pending_invoices) == 1:
         invoice = pending_invoices[0]
-        context.user_data['invoice_id'] = invoice.invoice_id
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")]])
-        await update.message.reply_text(
+        context.user_data["invoice_id"] = invoice.invoice_id
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")]
+        ])
+        await msg.reply_text(
             text=_("customer.receipt.single_invoice_prompt", price=f"{invoice.price:,.0f}"),
-            reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN
+            reply_markup=keyboard,
+            parse_mode=ParseMode.MARKDOWN
         )
         return GET_RECEIPT_PHOTO
-    
-    else:
-        buttons = []
-        text = _("customer.receipt.multiple_invoices_prompt")
-        for inv in pending_invoices:
-            plan_desc = inv.plan_details.get('username') or inv.plan_details.get('plan_name') or f"Invoice #{inv.invoice_id}"
-            btn_text = _("customer.receipt.invoice_button_format", 
-                         id=inv.invoice_id,  
-                         description=plan_desc,
-                         price=f"{inv.price:,.0f}")
-            buttons.append([InlineKeyboardButton(btn_text, callback_data=f"select_invoice_{inv.invoice_id}")])
-        
-        buttons.append([InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")])
-        keyboard = InlineKeyboardMarkup(buttons)
-        await update.message.reply_text(text=text, reply_markup=keyboard)
-        return CHOOSE_INVOICE
+
+    buttons = []
+    text = _("customer.receipt.multiple_invoices_prompt")
+    for inv in pending_invoices:
+        plan_desc = inv.plan_details.get("username") or inv.plan_details.get("plan_name") or f"Invoice #{inv.invoice_id}"
+        btn_text = _("customer.receipt.invoice_button_format",
+                     id=inv.invoice_id,
+                     description=plan_desc,
+                     price=f"{inv.price:,.0f}")
+        buttons.append([InlineKeyboardButton(btn_text, callback_data=f"select_invoice_{inv.invoice_id}")])
+
+    buttons.append([InlineKeyboardButton(_("keyboards.buttons.cancel_operation"), callback_data="cancel_receipt_upload")])
+    keyboard = InlineKeyboardMarkup(buttons)
+    await msg.reply_text(text=text, reply_markup=keyboard)
+    return CHOOSE_INVOICE
+
 
 async def start_receipt_from_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query

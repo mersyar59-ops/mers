@@ -19,6 +19,8 @@ from .actions import (
     unlimited_plans_admin, 
     volumetric_plans_admin,
     duration_plans_admin,  # ✅ NEW
+    preset_categories_admin,
+    preset_plans_admin, 
     wallet_admin, 
     balance_management,
     gift,
@@ -60,6 +62,11 @@ def register(application: Application):
     # ✅ NEW: Duration tier fallbacks
     duration_plans_admin.add_duration_tier_conv.fallbacks.extend(cancel_fallback)
     duration_plans_admin.edit_duration_tier_conv.fallbacks.extend(cancel_fallback)
+        # ✅ Preset plans fallbacks
+    preset_plans_admin.add_preset_plan_conv.fallbacks.extend(cancel_fallback)
+    preset_plans_admin.edit_preset_plan_conv.fallbacks.extend(cancel_fallback)
+    preset_categories_admin.add_category_conv.fallbacks.extend(cancel_fallback)
+    preset_categories_admin.edit_category_conv.fallbacks.extend(cancel_fallback)
 
     # --- Conversation Handler for Balance Management ---
     balance_management_conv = ConversationHandler(
@@ -146,6 +153,12 @@ def register(application: Application):
     # ✅ NEW: Duration tier handlers
     application.add_handler(duration_plans_admin.add_duration_tier_conv)
     application.add_handler(duration_plans_admin.edit_duration_tier_conv)
+        # ✅ Preset plans handlers
+    application.add_handler(preset_plans_admin.add_preset_plan_conv)
+    application.add_handler(preset_plans_admin.edit_preset_plan_conv)
+
+    application.add_handler(preset_categories_admin.add_category_conv)
+    application.add_handler(preset_categories_admin.edit_category_conv)
 
     # --- Register Standalone Handlers ---
     financial_settings_btn = f'^{_("keyboards.settings_and_tools.financial_settings")}$'
@@ -174,6 +187,21 @@ def register(application: Application):
         CallbackQueryHandler(duration_plans_admin.manage_duration_plans_menu, pattern=r'^admin_manage_duration$'),
         CallbackQueryHandler(duration_plans_admin.confirm_delete_tier, pattern=r'^dur_delete_tier_'),
         CallbackQueryHandler(duration_plans_admin.execute_delete_tier, pattern=r'^dur_do_delete_tier_'),
+
+                # ✅ Preset plans handlers
+        CallbackQueryHandler(preset_plans_admin.manage_preset_plans_menu, pattern=r'^admin_manage_preset$'),
+        CallbackQueryHandler(preset_plans_admin.start_add_plan, pattern=r'^preset_add$'),
+        CallbackQueryHandler(preset_plans_admin.toggle_plan_status, pattern=r'^preset_toggle_'),
+        CallbackQueryHandler(preset_plans_admin.confirm_delete_plan, pattern=r'^preset_delete_'),
+        CallbackQueryHandler(preset_plans_admin.execute_delete_plan, pattern=r'^preset_do_delete_'),
+        
+
+        CallbackQueryHandler(preset_categories_admin.manage_categories_menu, pattern=r'^admin_manage_categories$'),
+        CallbackQueryHandler(preset_categories_admin.toggle_category, pattern=r'^cat_toggle_'),
+        CallbackQueryHandler(preset_categories_admin.move_category_up, pattern=r'^cat_up_'),
+        CallbackQueryHandler(preset_categories_admin.move_category_down, pattern=r'^cat_down_'),
+        CallbackQueryHandler(preset_categories_admin.confirm_delete_category, pattern=r'^cat_delete_'),
+        CallbackQueryHandler(preset_categories_admin.execute_delete_category, pattern=r'^cat_do_delete_'),
         
         CallbackQueryHandler(show_coming_soon, pattern=r'^coming_soon$'),
     ]

@@ -23,9 +23,11 @@ async def manage_duration_plans_menu(update: Update, context: ContextTypes.DEFAU
 
     tiers = await crud_duration.get_all_duration_tiers()
 
-    text = "⏱ *مدیریت قیمت‌گذاری زمانی*\n\n"
+    text = "⏱ *مدیریت قیمت‌گذاری زمانی*\n"
+    text += "━━━━━━━━━━━━━━━━━━━━━\n\n"
     text += "📊 *پله‌های قیمت‌گذاری:*\n"
-    
+
+
     keyboard_rows = []
 
     if not tiers:
@@ -33,17 +35,28 @@ async def manage_duration_plans_menu(update: Update, context: ContextTypes.DEFAU
     else:
         for tier in tiers:
             tier_text = f"📍 تا {tier.day_limit} روز: {tier.price_per_day:,} ت/روز"
-            keyboard_rows.append([InlineKeyboardButton(tier_text, callback_data=f"dur_noop_{tier.id}")])
+            keyboard_rows.append([
+                InlineKeyboardButton(tier_text, callback_data=f"dur_noop_{tier.id}")
+            ])
             keyboard_rows.append([
                 InlineKeyboardButton("✏️ ویرایش", callback_data=f"dur_edit_tier_{tier.id}"),
                 InlineKeyboardButton("🗑 حذف", callback_data=f"dur_delete_tier_{tier.id}")
             ])
-    
-    keyboard_rows.append([InlineKeyboardButton(" ", callback_data="noop")])
-    keyboard_rows.append([InlineKeyboardButton("➕ افزودن پله جدید", callback_data="dur_add_tier")])
-    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_plan_management")])
-    
-    await query.edit_message_text(text=text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.MARKDOWN)
+
+    # دکمه‌های تمام‌عرض (تمیز)
+    keyboard_rows.append([
+        InlineKeyboardButton("➕ افزودن پله جدید", callback_data="dur_add_tier")
+    ])
+    keyboard_rows.append([
+        InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_plan_management")
+    ])
+
+    await query.edit_message_text(
+        text=text,
+        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        parse_mode=ParseMode.MARKDOWN
+    )
+
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -162,25 +175,29 @@ async def get_new_tier_name(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     text += "سقف روز جدید را وارد کنید یا /skip بزنید:"
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
     return EDIT_TIER_LIMIT
-
-
 async def get_new_tier_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    LOGGER.error(
+        "EDIT_LIMIT HIT update.message=%s text=%r",
+        bool(update.message),
+        getattr(update.message, "text", None)
+    )
+
     new_limit_text = update.message.text.strip()
     if new_limit_text.lower() != '/skip':
         try:
             new_limit = int(new_limit_text)
-            if new_limit <= 0: raise ValueError
+            if new_limit <= 0:
+                raise ValueError
             context.user_data['edit_duration_tier']['day_limit'] = new_limit
         except (ValueError, TypeError):
             await update.message.reply_text("❌ لطفاً یک عدد صحیح مثبت وارد کنید.")
             return EDIT_TIER_LIMIT
-            
+
     tier = context.user_data['edit_duration_tier']
     text = f"📍 مقدار فعلی: `{tier['price_per_day']:,} تومان`\n"
     text += "قیمت جدید را وارد کنید یا /skip بزنید:"
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
     return EDIT_TIER_PRICE
-
 
 async def get_new_tier_price_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     new_price_text = update.message.text.strip()

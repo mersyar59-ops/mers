@@ -137,7 +137,6 @@ def get_bot_texts_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 async def get_customer_main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
-
     from database.crud.admin import is_support_admin
     from config import config
 
@@ -150,23 +149,14 @@ async def get_customer_main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
         [
             KeyboardButton(_("keyboards.customer_main_menu.wallet_charge")),
             KeyboardButton(_("keyboards.customer_main_menu.connection_guide"))
-        ]
+        ],
     ]
 
     if config.SUPPORT_USERNAME:
-        keyboard_layout.append([KeyboardButton(_("keyboards.customer_main_menu.support"))])
+        keyboard_layout.append(
+            [KeyboardButton(_("keyboards.customer_main_menu.support"))]
+        )
 
-    is_super_admin = user_id in config.AUTHORIZED_USER_IDS
-    is_support = False
-    try:
-        is_support = await is_support_admin(user_id)
-    except Exception:
-        pass 
-
-    if is_super_admin or is_support:
-        keyboard_layout.append([KeyboardButton(_("keyboards.customer_main_menu.support_panel"))])
-    # ------------------------------------------
-    
     return ReplyKeyboardMarkup(keyboard_layout, resize_keyboard=True)
 
 
@@ -175,11 +165,17 @@ async def get_customer_shop_keyboard() -> ReplyKeyboardMarkup:
     is_sub_creation_active = bot_settings.get('is_sub_creation_active', True)
 
     keyboard = []
+    
+    # پلن‌های آماده اول
+    keyboard.append([KeyboardButton(_("keyboards.customer_shop.preset_plans"))])
+    
+    # پلن حجمی و نامحدود
+    keyboard.append([KeyboardButton(_("keyboards.customer_shop.custom_volume_plan")), KeyboardButton(_("keyboards.customer_shop.unlimited_volume_plan"))])
+    
+    # خرید با کمک پشتیبانی
     if is_sub_creation_active:
         keyboard.append([KeyboardButton(_("keyboards.customer_shop.assisted_purchase"))])
-
-    keyboard.append([KeyboardButton(_("keyboards.customer_shop.custom_volume_plan")), KeyboardButton(_("keyboards.customer_shop.unlimited_volume_plan"))])
-    keyboard.append([KeyboardButton(_("keyboards.customer_shop.send_receipt"))])
+   
     keyboard.append([KeyboardButton(_("keyboards.customer_shop.back_to_main_menu"))])
 
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
@@ -274,21 +270,38 @@ def get_payment_methods_keyboard() -> InlineKeyboardMarkup:
 def get_plan_management_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
         [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_unlimited"), callback_data="admin_manage_unlimited"),
-            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_volumetric"), callback_data="admin_manage_volumetric")
+            InlineKeyboardButton(
+                _("keyboards.inline_keyboards.plan_management.manage_unlimited"),
+                callback_data="admin_manage_unlimited"
+            ),
+            InlineKeyboardButton(
+                _("keyboards.inline_keyboards.plan_management.manage_volumetric"),
+                callback_data="admin_manage_volumetric"
+            )
         ],
-        # ✅ NEW: Duration tier management button
         [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.manage_duration"), callback_data="admin_manage_duration")
+            InlineKeyboardButton(
+                _("keyboards.inline_keyboards.plan_management.manage_duration"),
+                callback_data="admin_manage_duration"
+            ),
+            InlineKeyboardButton(
+                _("keyboards.inline_keyboards.plan_management.set_plan_names"),
+                callback_data="admin_set_plan_names"
+            )
         ],
         [
-            InlineKeyboardButton(_("keyboards.inline_keyboards.plan_management.set_plan_names"), callback_data="admin_set_plan_names")
+            InlineKeyboardButton("📋 پلن های آماده", callback_data="admin_manage_preset"),
+            InlineKeyboardButton("📁 دسته‌ها", callback_data="admin_manage_categories")
         ],
         [
-            InlineKeyboardButton(_("keyboards.settings_and_tools.back_to_main_menu"),callback_data="back_to_main_settings")
+            InlineKeyboardButton(
+                _("keyboards.inline_keyboards.plan_management.back_to_financial_settings"),
+                callback_data="back_to_financial_settings"
+            )
         ]
     ]
     return InlineKeyboardMarkup(keyboard)
+
 
 def get_back_to_management_keyboard() -> ReplyKeyboardMarkup:
     keyboard = [

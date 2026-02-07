@@ -18,9 +18,9 @@ from .actions import (
     unlimited_purchase as unlimited_purchase_actions,
     charge as charge_actions,
     test_account as test_account_actions,
-    config_stepper as config_stepper_actions,  # ✅ ADD
+    config_stepper as config_stepper_actions,
+    preset_purchase as preset_purchase_actions,  # ✅ اضافه شد
 )
-
 
 
 from config import config
@@ -140,23 +140,44 @@ def register(app: Application):
     
     receipt_conv = ConversationHandler(
         entry_points=[
-            MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_shop.send_receipt"))}$'), receipt_actions.start_receipt_from_menu),
-            CallbackQueryHandler(receipt_actions.start_receipt_from_invoice, pattern=f'^{SendReceipt.PREFIX}:')
+            CallbackQueryHandler(
+                receipt_actions.start_receipt_from_menu,
+                pattern=f'^{wallet.CALLBACK_SEND_RECEIPT}$'
+            ),
+            CallbackQueryHandler(
+                receipt_actions.start_receipt_from_invoice,
+                pattern=f'^{SendReceipt.PREFIX}:'
+            )
         ],
         states={
-            receipt_actions.CHOOSE_INVOICE: [CallbackQueryHandler(receipt_actions.select_invoice_for_receipt, pattern='^select_invoice_')],
+            receipt_actions.CHOOSE_INVOICE: [
+                CallbackQueryHandler(
+                    receipt_actions.select_invoice_for_receipt,
+                    pattern=r'^select_invoice_'
+                )
+            ],
             receipt_actions.GET_RECEIPT_PHOTO: [
-                MessageHandler(filters.PHOTO & ~filters.COMMAND, receipt_actions.handle_receipt_photo),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receipt_actions.warn_for_photo)
+                MessageHandler(
+                    filters.PHOTO & ~filters.COMMAND,
+                    receipt_actions.handle_receipt_photo
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    receipt_actions.warn_for_photo
+                )
             ]
         },
         fallbacks=[
-            CallbackQueryHandler(receipt_actions.cancel_receipt_upload, pattern='^cancel_receipt_upload$'),
+            CallbackQueryHandler(
+                receipt_actions.cancel_receipt_upload,
+                pattern=r'^cancel_receipt_upload$'
+            ),
             *unified_fallback
         ],
         conversation_timeout=600,
         per_message=False
     )
+
 
     custom_purchase_conv = ConversationHandler(
         entry_points=[
@@ -236,33 +257,58 @@ def register(app: Application):
         conversation_timeout=600,
     )
 
-    # The next line should be: wallet_conv = ConversationHandler(...)
-    
     wallet_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.wallet_charge"))}$'), wallet.show_wallet_panel)],
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.wallet_charge"))}$'),
+                wallet.show_wallet_panel
+            )
+        ],
         states={
             DISPLAY_PANEL: [
-                CallbackQueryHandler(charge_actions.start_charge_process, pattern=f'^{wallet.CALLBACK_CHARGE_WALLET}$')
+                CallbackQueryHandler(
+                    charge_actions.start_charge_process,
+                    pattern=f'^{wallet.CALLBACK_CHARGE_WALLET}$'
+                ),
             ],
             charge_actions.CHOOSE_AMOUNT: [
-                CallbackQueryHandler(charge_actions.handle_predefined_amount, pattern=f'^{charge_actions.CALLBACK_PREFIX_AMOUNT}'),
-                CallbackQueryHandler(charge_actions.prompt_for_custom_amount, pattern=f'^{charge_actions.CALLBACK_CUSTOM_AMOUNT}$')
+                CallbackQueryHandler(
+                    charge_actions.handle_predefined_amount,
+                    pattern=f'^{charge_actions.CALLBACK_PREFIX_AMOUNT}'
+                ),
+                CallbackQueryHandler(
+                    charge_actions.prompt_for_custom_amount,
+                    pattern=f'^{charge_actions.CALLBACK_CUSTOM_AMOUNT}$'
+                )
             ],
             charge_actions.GET_CUSTOM_AMOUNT: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, charge_actions.handle_custom_amount)
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    charge_actions.handle_custom_amount
+                )
             ],
             charge_actions.CONFIRM_CHARGE: [
-                CallbackQueryHandler(charge_actions.generate_charge_invoice, pattern=f'^{charge_actions.CALLBACK_CONFIRM_FINAL}$')
+                CallbackQueryHandler(
+                    charge_actions.generate_charge_invoice,
+                    pattern=f'^{charge_actions.CALLBACK_CONFIRM_FINAL}$'
+                )
             ]
         },
         fallbacks=[
-            CallbackQueryHandler(charge_actions.back_to_wallet_panel, pattern=f'^{charge_actions.CALLBACK_CANCEL_CHARGE}$'),
-            CallbackQueryHandler(wallet.close_wallet_panel, pattern=f'^{wallet.CALLBACK_WALLET_CLOSE}$'),
+            CallbackQueryHandler(
+                charge_actions.back_to_wallet_panel,
+                pattern=f'^{charge_actions.CALLBACK_CANCEL_CHARGE}$'
+            ),
+            CallbackQueryHandler(
+                wallet.close_wallet_panel,
+                pattern=f'^{wallet.CALLBACK_WALLET_CLOSE}$'
+            ),
             *unified_fallback
         ],
         conversation_timeout=600,
         per_message=False
     )
+
 
     test_account_conv = ConversationHandler(
         entry_points=[
@@ -333,11 +379,23 @@ def register(app: Application):
     app.add_handler(unlimited_purchase_conv, group=1)
     app.add_handler(wallet_conv, group=1)
     app.add_handler(test_account_conv, group=1)
-
+    
+    # ✅ Preset purchase handler
+    app.add_handler(preset_purchase_actions.preset_purchase_conv, group=1)
 
     app.add_handler(CallbackQueryHandler(guide.show_guides_as_new_message, pattern=r'^show_connection_guides$'), group=1)
     app.add_handler(CallbackQueryHandler(config_stepper_actions.handle_cfgnav, pattern=r'^cfgnav:'), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.shop"))}$'), panel.show_customer_panel), group=1)
+    app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_shop.preset_plans"))}$'), panel.show_preset_plans), group=1)
+    
+    app.add_handler(CallbackQueryHandler(panel.show_category_plans, pattern=r'^show_cat_\d+$'), group=1)
+
+    
+
+    app.add_handler(CallbackQueryHandler(panel.back_to_categories, pattern=r'^back_to_categories$'), group=1)
+    app.add_handler(CallbackQueryHandler(panel.back_to_shop, pattern=r'^back_to_shop$'), group=1)
+
+
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.connection_guide"))}$'), guide.show_guides_to_customer), group=1)
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.general.back_to_main_menu"))}$'), start), group=1)
     app.add_handler(CallbackQueryHandler(renewal.handle_renewal_request, pattern=r'^customer_renew_request_'), group=1)
@@ -351,14 +409,16 @@ def register(app: Application):
     app.add_handler(CallbackQueryHandler(_gatekeeper(service.handle_my_service, not_in_builder_mode_filter), pattern=r'^customer_my_services$'), group=1)
     app.add_handler(CallbackQueryHandler(_gatekeeper(guide.show_guides_to_customer, not_in_builder_mode_filter), pattern=r'^customer_guides$'), group=1)
 
+    # هندلر عمومی ارسال رسید - برای کاربرایی که خارج از conversation هستن
+    app.add_handler(CallbackQueryHandler(custom_purchase_actions.generate_invoice, pattern=r'^send_receipt_now$'), group=2)
+
     if config.SUPPORT_USERNAME:
         from modules.customer_chat.actions import show_support_contact
         app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.support"))}$'), show_support_contact), group=1)
         app.add_handler(CallbackQueryHandler(guide.send_guide_content_to_customer, pattern=r'^customer_show_guide_'), group=1)
         app.add_handler(CallbackQueryHandler(guide.show_guides_to_customer, pattern=r'^customer_back_to_guides$'), group=1)
         app.add_handler(CallbackQueryHandler(guide.close_guide_menu, pattern=r'^close_guide_menu$'), group=1)
-
         app.add_handler(
-            CallbackQueryHandler(service.back_to_main_menu_customer, pattern=r'^customer_back_to_main_menu$'), 
+            CallbackQueryHandler(service.back_to_main_menu_customer, pattern=r'^customer_back_to_main_menu$'),
             group=1
         )

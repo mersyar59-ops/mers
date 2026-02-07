@@ -117,6 +117,7 @@
     "support_panel": "👨‍💻 پنل پشتیبانی (Admin)"
   },
   "customer_shop": {
+    "preset_plans": "📋 انتخاب سریع سرویس",
     "assisted_purchase": "👨‍💻 ساخت اشتراک توسط پشتیبانی",
     "custom_volume_plan": "♻️ اشتراک با حجم دلخواه",
     "unlimited_volume_plan": "💎 اشتراک با حجم نامحدود",
