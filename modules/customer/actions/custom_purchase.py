@@ -268,14 +268,12 @@ async def get_duration_and_confirm(update: Update, context: ContextTypes.DEFAULT
         data_fee += remaining_volume * volume_tiers[-1].price_per_gb
     
     # Calculate DURATION price (tiered) with multiplier
-    DURATION_MULTIPLIER = 1.5  # ضریب قیمت زمانی
-    
+    # Calculate DURATION price (tiered)
     if duration_tiers:
         base_fee = crud_duration.calculate_duration_price(duration, duration_tiers)
-        base_fee = int(base_fee * DURATION_MULTIPLIER)
     else:
         base_daily_price = financial_settings.base_daily_price or 1000
-        base_fee = int(duration * base_daily_price * DURATION_MULTIPLIER)
+        base_fee = duration * base_daily_price
     
     # Final price
     raw_price = base_fee + data_fee

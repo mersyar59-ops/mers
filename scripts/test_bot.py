@@ -207,31 +207,64 @@ async def test_migrations():
     
     try:
         import subprocess
+        project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         
+        # ۱. چک کردن نسخه فعلی
         result = subprocess.run(
             ["alembic", "current"],
             capture_output=True,
             text=True,
-            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            cwd=project_dir
         )
         
-        if result.returncode == 0:
-            current = result.stdout.strip()
-            if current:
-                print_ok(f"مایگریشن فعلی: {current}")
-            else:
-                print_ok("مایگریشن: آخرین نسخه")
-            return True
+        if result.returncode != 0:
+            print_error(f"خطا در alembic current: {result.stderr.strip()}")
+            return False
+        
+        current = result.stdout.strip()
+        if "(head)" in current:
+            print_ok(f"مایگریشن فعلی: {current}")
         else:
-            print_warning(f"alembic: {result.stderr.strip()}")
-            return True
+            print_error(f"مایگریشن به‌روز نیست: {current}")
+            print_warning("دستور بزن: alembic upgrade head")
+            return False
+        
+        # ۲. چک کردن مایگریشن‌های pending
+        result = subprocess.run(
+            ["alembic", "check"],
+            capture_output=True,
+            text=True,
+            cwd=project_dir
+        )
+        
+        if "No new upgrade operations" in result.stdout or "PASSED" in result.stdout:
+            print_ok("مایگریشن‌های pending نداریم")
+        elif "FAILED" in result.stdout:
+            print_warning("مایگریشن‌های pending وجود دارد (نیاز به بررسی)")
+        
+        # ۳. چک کردن head یکی باشه
+        result = subprocess.run(
+            ["alembic", "heads"],
+            capture_output=True,
+            text=True,
+            cwd=project_dir
+        )
+        
+        heads = [line.strip() for line in result.stdout.strip().split('\n') if line.strip()]
+        if len(heads) == 1:
+            print_ok("فقط یک head داریم (خوبه)")
+        elif len(heads) > 1:
+            print_error(f"چند head داریم! باید merge بشن: {heads}")
+            return False
+        
+        return True
             
     except FileNotFoundError:
-        print_warning("alembic نصب نیست (اختیاری)")
+        print_warning("alembic نصب نیست")
         return True
     except Exception as e:
-        print_warning(f"چک مایگریشن: {e}")
-        return True
+        print_error(f"خطا در چک مایگریشن: {e}")
+        return False
 
 
 async def run_all_tests():
