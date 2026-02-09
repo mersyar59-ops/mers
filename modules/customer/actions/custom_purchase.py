@@ -312,29 +312,12 @@ async def get_username_and_confirm(update: Update, context: ContextTypes.DEFAULT
     user_id = update.effective_user.id
 
     # محاسبه قیمت
-    financial_settings = await crud_financial.load_financial_settings()
-    tiers = await crud_volumetric.get_all_pricing_tiers()
-    duration_tiers = await crud_duration.get_all_duration_tiers()
-    
-    base_price = financial_settings.base_daily_price
+    # Calculate price using interpolation from preset plans
+    from shared.financial_utils import calculate_custom_price
+
     volume = plan['volume']
     duration = plan['duration']
-    
-    # محاسبه قیمت حجم
-    price_per_gb = base_price
-    for tier in sorted(tiers, key=lambda t: t.volume_limit_gb):
-        if volume <= tier.volume_limit_gb:
-            price_per_gb = tier.price_per_gb
-            break
-    
-    # محاسبه قیمت مدت
-    price_per_day = base_price
-    for tier in sorted(duration_tiers, key=lambda t: t.day_limit):
-        if duration <= tier.day_limit:
-            price_per_day = tier.price_per_day
-            break
-    
-    total_price = int(price_per_gb * volume) + int(price_per_day * duration)
+    total_price = await calculate_custom_price(volume, duration)
     
     plan['price'] = total_price
     plan['panel_name'] = panel.name if panel else "نامشخص"
