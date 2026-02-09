@@ -4,6 +4,8 @@ import re
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler, CallbackQueryHandler, MessageHandler, filters
 from telegram.constants import ParseMode
+from database.crud import pending_invoice as crud_invoice
+from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
 
 from database.crud import preset_plan as crud_preset
 from database.crud import panel_credential as crud_panel
@@ -19,7 +21,7 @@ LOGGER = logging.getLogger(__name__)
 SELECT_PANEL, ASK_USERNAME, CONFIRM_PURCHASE, GET_RECEIPT, ASK_DISCOUNT = range(5)
 USERNAME_PATTERN = r"^[a-zA-Z0-9_]{5,20}$"
 CANCEL_CALLBACK = "cancel_preset_purchase"
-CANCEL_BUTTON = InlineKeyboardButton("❌ انصراف", callback_data=CANCEL_CALLBACK)
+CANCEL_BUTTON = InlineKeyboardButton("🔙 بازگشت", callback_data=CANCEL_CALLBACK)
 
 
 def format_plan_name(name: str) -> str:
@@ -169,10 +171,13 @@ async def get_username_and_confirm(update: Update, context: ContextTypes.DEFAULT
         'volume': purchase['volume'],
         'duration': purchase['duration'],
         'price': purchase['price'],
-        'original_price': purchase['price'],
+        'original_price': purchase.get('original_price', purchase['price']),
         'invoice_type': 'NEW_USER_PRESET',
         'panel_id': purchase['panel_id'],
-        'preset_plan_id': purchase['plan_id']
+        'preset_plan_id': purchase['plan_id'],
+        'panel_name': purchase.get('panel_name'),
+        'discount_code': purchase.get('discount_code'),
+        'discount_amount': purchase.get('discount_amount', 0)
     }
     
     invoice_obj = await crud_invoice.create_pending_invoice({
@@ -202,57 +207,34 @@ async def get_username_and_confirm(update: Update, context: ContextTypes.DEFAULT
     bot_settings = await crud_bot_setting.load_bot_settings()
     is_discount_enabled = bot_settings.get('is_discount_enabled', True)
     
-     # ساخت متن فاکتور
-    text = "🧾 *فاکتور خرید*\n"
-    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    text += f"📄 شماره فاکتور: `{invoice_obj.invoice_id}`\n\n"
-    text += f"👤 نام کاربری: `{username}`\n"
-    text += f"🌐 سرور: *{purchase['panel_name']}*\n"
-    text += f"📦 حجم: *{purchase['volume']} GB*\n"
-    text += f"⏳ مدت: *{purchase['duration']} روز*\n\n"
-    text += f"💰 قیمت: *{purchase['price']:,} تومان*\n"
+    # ساخت متن فاکتور با تابع مشترک
+    text = await build_invoice_text(
+        invoice_id=invoice_obj.invoice_id,
+        username=username,
+        volume_gb=purchase['volume'],
+        duration_days=purchase['duration'],
+        price=purchase['price'],
+        original_price=purchase.get('original_price', purchase['price']),
+        paid_from_wallet=payment_info['paid_from_wallet'],
+        payable_amount=payment_info['payable_amount'],
+        discount_code=purchase.get('discount_code'),
+        discount_amount=purchase.get('discount_amount', 0)
+    )
     
-    if payment_info["paid_from_wallet"] > 0:
-        text += f"💳 کسر از کیف پول: *{payment_info['paid_from_wallet']:,} تومان*\n"
-    
-    text += f"✅ قابل پرداخت: *{payment_info['payable_amount']:,} تومان*\n"
-    
-    # اطلاعات کارت
-    financial_settings = await crud_financial.load_financial_settings()
-    if payment_info['payable_amount'] > 0 and financial_settings and financial_settings.card_number:
-        text += "\n━━━━━━━━━━━━━━━━━━━━\n"
-        text += "💳 *اطلاعات واریز:*\n"
-        text += f"▪️ شماره کارت: `{financial_settings.card_number}`\n"
-        text += f"▪️ به نام: *{financial_settings.card_holder}*\n"
-    
-    
-    # ساخت کیبورد
-    keyboard_rows = []
-    
-    # دکمه کد تخفیف
-    if is_discount_enabled and not context.user_data['preset_purchase'].get('discount_code'):
-        keyboard_rows.append([
-            InlineKeyboardButton("🏷 اعمال کد تخفیف", callback_data="preset_apply_discount")
-        ])
-    
-    # دکمه پرداخت
-    if payment_info["has_sufficient_funds"]:
-        keyboard_rows.append([
-            InlineKeyboardButton(
-                f"💳 پرداخت از کیف پول ({purchase['price']:,}ت)",
-                callback_data=f"wallet_pay_{invoice_obj.invoice_id}"
-            )
-        ])
-    else:
-        keyboard_rows.append([
-            InlineKeyboardButton("📤 ارسال رسید", callback_data="send_receipt_now")
-        ])
-    
-    keyboard_rows.append([CANCEL_BUTTON])
+    # ساخت کیبورد با تابع مشترک
+    keyboard = await build_invoice_keyboard(
+        invoice_id=invoice_obj.invoice_id,
+        price=purchase['price'],
+        has_sufficient_funds=payment_info['has_sufficient_funds'],
+        has_discount=context.user_data['preset_purchase'].get('discount_code') is not None,
+        discount_callback="preset_apply_discount",
+        receipt_callback="send_receipt_now",
+        cancel_callback=CANCEL_CALLBACK
+    )
     
     await update.message.reply_text(
         text=text,
-        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        reply_markup=keyboard,
         parse_mode=ParseMode.MARKDOWN
     )
     
@@ -388,6 +370,24 @@ async def apply_discount_code(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data['preset_purchase']['discount_amount'] = discount_amount
     context.user_data['preset_purchase']['original_price'] = original_price
     
+    # آپدیت فاکتور در دیتابیس
+    
+    invoice_id = context.user_data['preset_purchase'].get('invoice_id')
+    if invoice_id:
+        updated_plan_details = {
+            'username': purchase.get('username'),
+            'volume': purchase.get('volume'),
+            'duration': purchase.get('duration'),
+            'price': final_price,
+            'original_price': original_price,
+            'invoice_type': 'NEW_USER_PRESET',
+            'panel_id': purchase.get('panel_id'),
+            'preset_plan_id': purchase.get('plan_id'),
+            'panel_name': purchase.get('panel_name'),
+            'discount_code': code,
+            'discount_amount': discount_amount
+        }
+        await crud_invoice.update_invoice_price(invoice_id, final_price, updated_plan_details)
     await crud_user.increment_discount_codes_used(user_id)
     
     await update.message.reply_text(f"✅ کد تخفیف اعمال شد! ({discount_amount:,} تومان تخفیف)")
@@ -476,68 +476,37 @@ async def _show_invoice_again(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def _show_invoice_again_query(query, context: ContextTypes.DEFAULT_TYPE) -> int:
     """نمایش مجدد فاکتور از query"""
-    from database.crud import financial_setting as crud_financial
-    from database.crud import bot_setting as crud_bot_setting
+    from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
     
     purchase = context.user_data.get('preset_purchase', {})
-    user_id = query.from_user.id
+    payment_info = purchase.get('payment_info', {})
     
-    payment_info = await calculate_payment_details(user_id, purchase['price'])
+    text = await build_invoice_text(
+        invoice_id=purchase.get('invoice_id'),
+        username=purchase.get('username'),
+        volume_gb=purchase.get('volume'),
+        duration_days=purchase.get('duration'),
+        price=purchase.get('price', 0),
+        original_price=purchase.get('original_price', purchase.get('price', 0)),
+        paid_from_wallet=payment_info.get('paid_from_wallet', 0),
+        payable_amount=payment_info.get('payable_amount', 0),
+        discount_code=purchase.get('discount_code'),
+        discount_amount=purchase.get('discount_amount', 0)
+    )
     
-    financial_settings = await crud_financial.load_financial_settings()
-    bot_settings = await crud_bot_setting.load_bot_settings()
-    is_discount_enabled = bot_settings.get('is_discount_enabled', True)
-    
-    text = "🧾 *فاکتور خرید*\n"
-    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    text += f"📄 شماره فاکتور: `{purchase.get('invoice_id')}`\n\n"
-    text += f"🎯 پلن: *{purchase['name']}*\n"
-    text += f"👤 نام کاربری: `{purchase['username']}`\n"
-    text += f"🌐 سرور: *{purchase['panel_name']}*\n"
-    text += f"📦 حجم: *{purchase['volume']} GB*\n"
-    text += f"⏳ مدت: *{purchase['duration']} روز*\n\n"
-    
-    original_price = purchase.get('original_price', purchase['price'])
-    text += f"💰 قیمت: *{original_price:,} تومان*\n"
-    
-    if purchase.get('discount_code'):
-        text += f"🏷 تخفیف ({purchase['discount_code']}): *-{purchase['discount_amount']:,} تومان*\n"
-    
-    if payment_info["paid_from_wallet"] > 0:
-        text += f"💳 کسر از کیف پول: *{payment_info['paid_from_wallet']:,} تومان*\n"
-    
-    text += f"✅ قابل پرداخت: *{payment_info['payable_amount']:,} تومان*\n"
-    
-    if payment_info['payable_amount'] > 0 and financial_settings and financial_settings.card_number:
-        text += "\n━━━━━━━━━━━━━━━━━━━━\n"
-        text += "💳 *اطلاعات کارت:*\n"
-        text += f"▪️ شماره: `{financial_settings.card_number}`\n"
-        text += f"▪️ به نام: *{financial_settings.card_holder}*\n"
-    
-    keyboard_rows = []
-    
-    if is_discount_enabled and not purchase.get('discount_code'):
-        keyboard_rows.append([
-            InlineKeyboardButton("🏷 اعمال کد تخفیف", callback_data="preset_apply_discount")
-        ])
-    
-    if payment_info["has_sufficient_funds"]:
-        keyboard_rows.append([
-            InlineKeyboardButton(
-                f"💳 پرداخت از کیف پول ({purchase['price']:,}ت)",
-                callback_data=f"wallet_pay_{purchase.get('invoice_id')}"
-            )
-        ])
-    else:
-        keyboard_rows.append([
-            InlineKeyboardButton("📤 ارسال رسید", callback_data="send_receipt_now")
-        ])
-    
-    keyboard_rows.append([CANCEL_BUTTON])
+    keyboard = await build_invoice_keyboard(
+        invoice_id=purchase.get('invoice_id'),
+        price=purchase.get('price', 0),
+        has_sufficient_funds=payment_info.get('has_sufficient_funds', False),
+        has_discount=purchase.get('discount_code') is not None,
+        discount_callback="preset_apply_discount",
+        receipt_callback="send_receipt_now",
+        cancel_callback=CANCEL_CALLBACK
+    )
     
     await query.edit_message_text(
         text=text,
-        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        reply_markup=keyboard,
         parse_mode=ParseMode.MARKDOWN
     )
     

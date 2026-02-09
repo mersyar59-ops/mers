@@ -1,6 +1,7 @@
 # FILE: modules/payment/actions/wallet.py (FULLY CONVERTED, NO DELETIONS)
 
 import logging
+from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
@@ -20,6 +21,8 @@ async def send_wallet_charge_invoice(context: ContextTypes.DEFAULT_TYPE, user_id
     """
     Sends an invoice specifically for charging the user's wallet.
     """
+    from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
+    
     financials = await crud_financial.load_financial_settings()
     if not financials or not financials.card_holder or not financials.card_number:
         LOGGER.error(f"Cannot send wallet charge invoice to user {user_id}: Financials not set.")
@@ -29,25 +32,29 @@ async def send_wallet_charge_invoice(context: ContextTypes.DEFAULT_TYPE, user_id
             pass
         return
 
-    invoice_text = _("financials_payment.invoice_title_wallet_charge")
-    invoice_text += _("financials_payment.invoice_number", id=invoice_id)
-    invoice_text += "-------------------------------------\n"
-    invoice_text += _("financials_payment.invoice_price", price=f"`{amount:,.0f}`")
-    invoice_text += _("financials_payment.invoice_payment_details", card_number=f"`{financials.card_number}`", card_holder=f"`{financials.card_holder}`")
-    invoice_text += _("financials_payment.invoice_footer_prompt")
+    # ساخت متن فاکتور
+    text = await build_invoice_text(
+        invoice_id=str(invoice_id),
+        price=amount,
+        payable_amount=amount,
+        show_card_info=True
+    )
+    
+    # اضافه کردن عنوان شارژ کیف پول
+    text = "💰 *شارژ کیف پول*\n" + text
     
     send_receipt_callback = SendReceipt(invoice_id=invoice_id).to_string()
-    
+
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton(_("financials_payment.button_send_receipt"), callback_data=send_receipt_callback)],
         [InlineKeyboardButton(_("financials_payment.button_back_to_menu"), callback_data="payment_back_to_menu")]
     ])
-    
+
     try:
-        await context.bot.send_message(chat_id=user_id, text=invoice_text, parse_mode=ParseMode.MARKDOWN, reply_markup=keyboard)
+        await context.bot.send_message(chat_id=user_id, text=text, parse_mode=ParseMode.MARKDOWN, reply_markup=keyboard)
         LOGGER.info(f"Wallet charge invoice #{invoice_id} for {amount:,} Tomans sent to user {user_id}.")
     except Exception as e:
-        LOGGER.error(f"Failed to send wallet charge invoice #{invoice_id} to user {user_id}: {e}", exc_info=True)
+        LOGGER.error(f"Failed to send wallet charge invoice to user {user_id}: {e}")
 
 
 async def pay_with_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

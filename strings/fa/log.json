@@ -2,7 +2,7 @@
 {
 "wallet_renewal_success": "✅ تمدید با کیف پول (فاکتور #{invoice_id})\nیوزرنیم: {username}\nمبلغ: {price} تومان\nمشتری: {customer_name} (ID: {customer_id})\nموجودی جدید: {new_balance} تومان",
 "wallet_generic_payment_success": "✅ پرداخت با کیف پول (فاکتور #{invoice_id})\nمبلغ: {price} تومان\nمشتری: {customer_name} (ID: {customer_id})\nموجودی جدید: {new_balance} تومان",
-"new_user_approved": "✅ سرویس جدید تایید شد (فاکتور #{invoice_id})\nیوزرنیم: {username}\nحجم: {volume} | مدت: {duration} روز\nمبلغ: {price} تومان\nمشتری: (ID: {customer_id})\nتوسط: {admin_name}",
+"new_user_approved": "✅ سرویس جدید تایید شد (فاکتور #{invoice_id})\nیوزرنیم: {username}\nحجم: {volume} | مدت: {duration} روز\nمبلغ: {price} تومان{discount}\nمشتری: (ID: {customer_id})\nتوسط: {admin_name}",
 "renewal_approved": "✅ تمدید سرویس تایید شد (فاکتور #{invoice_id})\nیوزرنیم: {username}\nحجم: {volume} | مدت: {duration} روز\nمبلغ: {price} تومان\nمشتری: (ID: {customer_id})\nتوسط: {admin_name}",
 "manual_invoice_approved": "✅ فاکتور دستی تایید شد (فاکتور #{invoice_id})\nیوزرنیم: {username}\nمبلغ: {price} تومان\nمشتری: (ID: {customer_id})\nتوسط: {admin_name}",
 "data_top_up_approved": "✅ افزایش حجم تایید شد (فاکتور #{invoice_id})\nیوزرنیم: {username}\nحجم اضافه: {gb} گیگابایت\nمبلغ: {price} تومان\nمشتری: (ID: {customer_id})\nتوسط: {admin_name}",

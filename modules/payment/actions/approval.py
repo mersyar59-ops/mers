@@ -379,7 +379,9 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     await query.edit_message_caption(caption=final_caption, parse_mode=ParseMode.HTML)
     
     volume_text_log = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} GB"
-    log_message = _("log.new_user_approved", invoice_id=invoice_id, username=f"<code>{marzban_username}</code>", volume=volume_text_log, duration=duration_days, price=f"{int(price):,}", customer_id=customer_id, admin_name=admin_user.full_name)
+    discount_code = plan_details.get('discount_code')
+    discount_text = f"\n🏷 کد تخفیف: {discount_code}" if discount_code else ""
+    log_message = _("log.new_user_approved", invoice_id=invoice_id, username=f"<code>{marzban_username}</code>", volume=volume_text_log, duration=duration_days, price=f"{int(price):,}", discount=discount_text, customer_id=customer_id, admin_name=admin_user.full_name)
     await send_log(context.bot, log_message, parse_mode=ParseMode.HTML)
 
 async def _approve_renewal(context: ContextTypes.DEFAULT_TYPE, invoice: PendingInvoice, query: Update, admin_user):

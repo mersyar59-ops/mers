@@ -9,6 +9,7 @@ from telegram.ext import (
     MessageHandler,
     filters
 )
+from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
 from telegram.constants import ParseMode
 from database.crud import user as crud_user
 from database.crud import unlimited_plan as crud_unlimited_plan
@@ -448,76 +449,42 @@ async def _send_combined_invoice_unlimited(
     payment_info: dict
 ):
     """Send combined invoice with card info and discount option for unlimited plans."""
-    from database.crud import financial_setting as crud_financial
+    from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
     
-    financial_settings = await crud_financial.load_financial_settings()
     plan_data = context.user_data.get('unlimited_plan', {})
     
     price = plan_details['price']
     original_price = plan_details.get('original_price', price)
     discount_code = plan_details.get('discount_code')
     discount_amount = plan_details.get('discount_amount', 0)
-    username = plan_details['username']
     
-    payable_amount = payment_info["payable_amount"]
-    paid_from_wallet = payment_info["paid_from_wallet"]
+    # ساخت متن فاکتور
+    text = await build_invoice_text(
+        invoice_id=str(invoice_id),
+        username=plan_details.get('username'),
+        panel_name=plan_data.get('plan_name'),
+        duration_days=plan_data.get('duration_days'),
+        price=price,
+        original_price=original_price,
+        paid_from_wallet=payment_info.get('paid_from_wallet', 0),
+        payable_amount=payment_info.get('payable_amount', 0),
+        is_unlimited=True,
+        discount_code=discount_code,
+        discount_amount=discount_amount
+    )
     
-    # Build invoice text
-    text = f"🧾 {_('unlimited_purchase.combined_invoice_title')}\n"
-    text += "➖➖➖➖➖➖➖➖➖➖\n"
-    text += f"📄 {_('unlimited_purchase.invoice_number_label')} <code>{invoice_id}</code>\n\n"
+    # ساخت کیبورد
+    keyboard = await build_invoice_keyboard(
+        invoice_id=str(invoice_id),
+        price=price,
+        has_sufficient_funds=payment_info.get('has_sufficient_funds', False),
+        has_discount=discount_code is not None,
+        discount_callback="unlim_apply_discount",
+        receipt_callback="unlim_send_receipt_now",
+        cancel_callback="cancel_unlimited_plan"
+    )
     
-    text += f"🔻 {_('unlimited_purchase.service_details_label')}\n"
-    text += f"👤 {_('unlimited_purchase.username_label')} <code>{username}</code>\n"
-    text += f"📦 {_('unlimited_purchase.plan_label')} <b>{plan_data['plan_name']}</b>\n"
-    text += f"📱 {_('unlimited_purchase.max_devices_label')} <b>{plan_data['max_ips']}</b>\n\n"
-    
-    text += f"💳 {_('unlimited_purchase.payment_details_label')}\n"
-    text += f"💰 {_('unlimited_purchase.total_price_label')} <code>{original_price:,.0f}</code> {_('unlimited_purchase.toman')}\n"
-    
-    if discount_code and discount_amount > 0:
-        text += f"🏷️ {_('unlimited_purchase.discount_label')} ({discount_code}): <code>-{discount_amount:,.0f}</code> {_('unlimited_purchase.toman')}\n"
-    
-    if paid_from_wallet > 0:
-        text += f"💸 {_('unlimited_purchase.wallet_deduction_label')} <code>-{paid_from_wallet:,.0f}</code> {_('unlimited_purchase.toman')}\n"
-    
-    text += "➖➖➖➖➖➖➖➖➖➖\n"
-    text += f"✅ {_('unlimited_purchase.payable_amount_label')} <b>{payable_amount:,.0f} {_('unlimited_purchase.toman')}</b>\n\n"
-    
-    if payable_amount > 0 and financial_settings.card_number:
-        text += f"👇 {_('unlimited_purchase.card_info_label')}\n"
-        text += f"▪️ {_('unlimited_purchase.card_number_label')} <code>{financial_settings.card_number}</code>\n"
-        text += f"▪️ {_('unlimited_purchase.card_holder_label')} <b>{financial_settings.card_holder}</b>\n\n"
-        text += f"{_('unlimited_purchase.send_receipt_prompt')}"
-    
-    # Build keyboard
-    keyboard_rows = []
-
-    # Discount button (only if enabled)
-    bot_settings = await crud_bot_setting.load_bot_settings()
-    is_discount_enabled = bot_settings.get('is_discount_enabled', True)
-    if is_discount_enabled and not discount_code:
-        keyboard_rows.append([
-            InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data="unlim_apply_discount")
-        ])
-
-    # Payment button
-    if payment_info["has_sufficient_funds"]:
-        keyboard_rows.append([
-            InlineKeyboardButton(
-                _("buttons.pay_with_wallet_full", price=f"{int(price):,}"),
-                callback_data=f"wallet_pay_{invoice_id}"
-            )
-        ])
-    else:
-        keyboard_rows.append([
-            InlineKeyboardButton(_("buttons.send_receipt"), callback_data="unlim_send_receipt_now")
-        ])
-
-    keyboard_rows.append([_get_cancel_button()])
-    keyboard = InlineKeyboardMarkup(keyboard_rows)
-    
-    await query.edit_message_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+    await query.edit_message_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
 
 async def handle_receipt_in_unlimited(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Handles receipt photo within unlimited purchase flow."""

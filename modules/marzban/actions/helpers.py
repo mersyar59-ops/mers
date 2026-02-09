@@ -48,12 +48,10 @@ async def renew_user_subscription(api: PanelAPI, username: str, days_to_add: int
     if not current_data:
         return False, f"User '{username}' not found."
         
-    current_expire_ts = current_data.get('expire')
     now_ts = int(datetime.datetime.now().timestamp())
-    start_ts = current_expire_ts if current_expire_ts and current_expire_ts > now_ts else now_ts
     
-    start_date = datetime.datetime.fromtimestamp(start_ts)
-    new_expire_date = start_date + datetime.timedelta(days=days_to_add)
+    # تمدید = شروع دوره جدید از الان (روزهای قبلی ریست میشه)
+    new_expire_date = datetime.datetime.now() + datetime.timedelta(days=days_to_add)
 
     settings = {
         "expire": int(new_expire_date.timestamp()),

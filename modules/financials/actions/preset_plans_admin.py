@@ -6,7 +6,7 @@ from telegram.ext import (
     MessageHandler, filters
 )
 from telegram.constants import ParseMode
-
+from shared.helpers import should_skip, should_cancel
 from database.crud import preset_plan as crud_preset
 from database.crud import preset_category as crud_category
 from .settings import show_plan_management_menu
@@ -21,23 +21,91 @@ def format_price(price: int) -> str:
     return f"{price:,}".replace(",", ".")
 
 async def manage_preset_plans_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """منوی اصلی مدیریت پلن‌های آماده"""
+    """منوی اصلی - لیست دسته‌ها"""
     query = update.callback_query
-    await query.answer()
-
+    
+    if query:
+        await query.answer()
+    
     plans = await crud_preset.get_all_preset_plans()
 
-    text = "📋 *مدیریت انتخایس*\n"
+    text = "📋 *مدیریت پلن‌های آماده*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    text += "یک دسته را انتخاب کنید:\n"
     
     keyboard_rows = []
 
     if not plans:
-        text += "❌ هنوز پلنی تعریف نشده.\n"
+        text += "\n❌ هنوز پلنی تعریف نشده.\n"
     else:
+        # گروه‌بندی پلن‌ها بر اساس دسته
+        categorized = {}
         for plan in plans:
+            if plan.categories:
+                for cat in plan.categories:
+                    if cat.id not in categorized:
+                        categorized[cat.id] = {"name": cat.name, "count": 0}
+                    categorized[cat.id]["count"] += 1
+            else:
+                if 0 not in categorized:
+                    categorized[0] = {"name": "بدون دسته", "count": 0}
+                categorized[0]["count"] += 1
+        
+        # دکمه برای هر دسته
+        for cat_id, cat_info in categorized.items():
+            keyboard_rows.append([
+                InlineKeyboardButton(
+                    f"📁 {cat_info['name']} ({cat_info['count']} پلن)",
+                    callback_data=f"preset_cat_view_{cat_id}"
+                )
+            ])
+
+    keyboard_rows.append([InlineKeyboardButton("➕ افزودن پلن جدید", callback_data="preset_add")])
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main_settings")])
+
+    if query:
+        await query.edit_message_text(
+            text=text,
+            reply_markup=InlineKeyboardMarkup(keyboard_rows),
+            parse_mode=ParseMode.MARKDOWN
+        )
+    else:
+        await update.message.reply_text(
+            text=text,
+            reply_markup=InlineKeyboardMarkup(keyboard_rows),
+            parse_mode=ParseMode.MARKDOWN
+        )
+async def show_category_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """نمایش پلن‌های یک دسته"""
+    query = update.callback_query
+    await query.answer()
+    
+    # از callback یا از user_data
+    if 'preset_cat_view_' in query.data:
+        cat_id = int(query.data.split('_')[-1])
+    else:
+        cat_id = context.user_data.get('current_cat_id', 0)
+    
+    plans = await crud_preset.get_all_preset_plans()
+    
+    # فیلتر پلن‌های این دسته
+    if cat_id == 0:
+        cat_plans = [p for p in plans if not p.categories]
+        cat_name = "بدون دسته"
+    else:
+        cat_plans = [p for p in plans if any(c.id == cat_id for c in p.categories)]
+        cat_name = cat_plans[0].categories[0].name if cat_plans and cat_plans[0].categories else "نامشخص"
+    
+    text = f"📁 *پلن‌های {cat_name}*\n"
+    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    
+    keyboard_rows = []
+    
+    if not cat_plans:
+        text += "❌ پلنی در این دسته نیست.\n"
+    else:
+        for plan in cat_plans:
             status = "✅" if plan.is_active else "❌"
-            cats = ", ".join([c.name for c in plan.categories]) if plan.categories else "بدون دسته"
             plan_text = f"{status} {plan.name}"
             keyboard_rows.append([InlineKeyboardButton(plan_text, callback_data=f"preset_view_{plan.id}")])
             keyboard_rows.append([
@@ -48,21 +116,19 @@ async def manage_preset_plans_menu(update: Update, context: ContextTypes.DEFAULT
             keyboard_rows.append([
                 InlineKeyboardButton("✏️ ویرایش", callback_data=f"preset_edit_{plan.id}"),
                 InlineKeyboardButton("🔄", callback_data=f"preset_toggle_{plan.id}"),
-                InlineKeyboardButton("🗑", callback_data=f"preset_delete_{plan.id}")
+                InlineKeyboardButton("🗑", callback_data=f"preset_delete_{plan.id}"),
+                InlineKeyboardButton("⬆️", callback_data=f"preset_up_{plan.id}"),
+                InlineKeyboardButton("⬇️", callback_data=f"preset_down_{plan.id}")
             ])
-            keyboard_rows.append([InlineKeyboardButton(f"📁 {cats}", callback_data=f"preset_noop_{plan.id}")])
             keyboard_rows.append([InlineKeyboardButton("─────────", callback_data="noop")])
     
-    keyboard_rows.append([InlineKeyboardButton("➕ افزودن پلن جدید", callback_data="preset_add")])
-    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_plan_management")])
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت به لیست دسته‌ها", callback_data="admin_manage_preset")])
     
     await query.edit_message_text(
-        text=text, 
-        reply_markup=InlineKeyboardMarkup(keyboard_rows), 
+        text=text,
+        reply_markup=InlineKeyboardMarkup(keyboard_rows),
         parse_mode=ParseMode.MARKDOWN
     )
-
-
 # ═══════════════════════════════════════════════════════════════
 # ADD NEW PLAN
 # ═══════════════════════════════════════════════════════════════
@@ -78,12 +144,11 @@ async def start_add_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     text += "📝 نام پلن را وارد کنید:\n"
     text += "_(مثال: پلن اقتصادی)_"
 
-    # کیبورد بزرگ با دکمه انصراف
+    # کیبورد بزرگ با دکمه بازگشت
     cancel_keyboard = ReplyKeyboardMarkup(
-        [[KeyboardButton("❌ انصراف")]],
+        [[KeyboardButton("🔙 بازگشت")]],
         resize_keyboard=True
     )
-
     await query.message.reply_text(
         text,
         parse_mode=ParseMode.MARKDOWN,
@@ -92,12 +157,16 @@ async def start_add_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return GET_NAME
 
 async def cancel_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """انصراف از عملیات"""
+    """بازگشت به تنظیمات و ابزارها"""
+    from shared.keyboards import get_admin_main_menu_keyboard
+    
     context.user_data.pop('new_preset_plan', None)
     context.user_data.pop('edit_preset_plan', None)
-    
-    await update.message.reply_text("❌ عملیات لغو شد.")
-    await manage_preset_plans_menu(update, context)
+
+    await update.message.reply_text(
+        "🔙 بازگشت به منوی اصلی",
+        reply_markup=get_admin_main_menu_keyboard()
+    )
     return ConversationHandler.END
 
 async def get_plan_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -106,7 +175,7 @@ async def get_plan_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     user_input = update.message.text.strip()
     
     # چک انصراف
-    if user_input == "❌ انصراف":
+    if user_input == "🔙 بازگشت":
         return await cancel_conversation(update, context)
     
     context.user_data['new_preset_plan']['name'] = user_input
@@ -124,7 +193,7 @@ async def get_plan_volume(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     text_input = update.message.text.strip()
 
     # چک انصراف
-    if text_input == "❌ انصراف":
+    if text_input == "🔙 بازگشت":
         return await cancel_conversation(update, context)
 
     text_lower = text_input.lower()
@@ -154,7 +223,7 @@ async def get_plan_duration(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     text_input = update.message.text.strip()
 
     # چک انصراف
-    if text_input == "❌ انصراف":
+    if text_input == "🔙 بازگشت":
         return await cancel_conversation(update, context)
 
     try:
@@ -178,7 +247,7 @@ async def get_plan_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     text_input = update.message.text.strip()
 
     # چک انصراف
-    if text_input == "❌ انصراف":
+    if text_input == "🔙 بازگشت":
         return await cancel_conversation(update, context)
 
     try:
@@ -199,7 +268,7 @@ async def get_plan_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         text = "⚠️ هیچ دسته‌ای تعریف نشده!\n"
         text += "ابتدا از بخش مدیریت دسته‌ها، یک دسته بسازید."
 
-        keyboard = [[InlineKeyboardButton("❌ انصراف", callback_data="preset_cancel_add")]]
+        keyboard = [[InlineKeyboardButton("🔙 بازگشت", callback_data="preset_cancel_add")]]
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
         return ConversationHandler.END
 
@@ -228,7 +297,7 @@ async def _show_category_selection(message, context: ContextTypes.DEFAULT_TYPE, 
         keyboard_rows.append([InlineKeyboardButton("✅ تایید و ادامه", callback_data=confirm_callback)])
     
     cancel_callback = "preset_cancel_edit" if is_edit else "preset_cancel_add"
-    keyboard_rows.append([InlineKeyboardButton("❌ انصراف", callback_data=cancel_callback)])
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت", callback_data=cancel_callback)])
     
     text = "📁 *انتخاب دسته‌ها*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -287,7 +356,7 @@ async def confirm_categories_and_save(update: Update, context: ContextTypes.DEFA
 
     keyboard = [[
         InlineKeyboardButton("✅ ذخیره", callback_data="preset_confirm_add"),
-        InlineKeyboardButton("❌ انصراف", callback_data="preset_cancel_add")
+        InlineKeyboardButton("🔙 بازگشت", callback_data="preset_cancel_add")
     ]]
     
     await query.edit_message_text(
@@ -356,48 +425,66 @@ async def start_edit_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     
     text = f"✏️ *ویرایش پلن: {plan.name}*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    text += f"📍 نام فعلی: `{plan.name}`\n\n"
+    text += f"📝 نام فعلی: `{plan.name}`\n\n"
     text += "نام جدید را وارد کنید یا /skip بزنید:"
-    
+
+    # کیبورد بزرگ با دکمه بازگشت
+    cancel_keyboard = ReplyKeyboardMarkup(
+        [[KeyboardButton("🔙 بازگشت")]],
+        resize_keyboard=True
+    )
+
     await query.edit_message_text(text, parse_mode=ParseMode.MARKDOWN)
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text="برای لغو از دکمه بازگشت استفاده کنید:",
+        reply_markup=cancel_keyboard
+    )
     return EDIT_NAME
 
 
 async def get_new_plan_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دریافت نام جدید"""
-    new_name = update.message.text.strip()
-    if new_name.lower() != '/skip':
-        context.user_data['edit_preset_plan']['name'] = new_name
+    text = update.message.text.strip()
+    
+    if should_cancel(text):
+        return await cancel_conversation(update, context)
+    
+    if not should_skip(text):
+        context.user_data['edit_preset_plan']['name'] = text
     
     plan = context.user_data['edit_preset_plan']
-    text = f"📍 حجم فعلی: `{plan['volume_gb']} گیگابایت`\n\n"
-    text += "حجم جدید را وارد کنید یا /skip بزنید:"
-    
-    await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+    msg = f"📍 حجم فعلی: `{plan['volume_gb']} گیگابایت`\n\n"
+    msg += "حجم جدید را وارد کنید یا /skip بزنید:"
+
+    await update.message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
     return EDIT_VOLUME
 async def get_new_plan_volume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دریافت حجم جدید"""
-    new_volume_text = update.message.text.strip()
+    text = update.message.text.strip()
 
-    # چک انصراف
-    if new_volume_text == "❌ انصراف":
+    if should_cancel(text):
         return await cancel_conversation(update, context)
 
-    text_lower = new_volume_text.lower()
-
-    if text_lower != '/skip':
-        # اگه نامحدود بود
-        if text_lower in ['0', 'نامحدود', 'unlimited']:
+    if not should_skip(text):
+        if text.lower() in ['0', 'نامحدود', 'unlimited']:
             context.user_data['edit_preset_plan']['volume_gb'] = 0
         else:
             try:
-                new_volume = int(text_lower)
-                if new_volume < 0:
+                volume = int(text)
+                if volume < 0:
                     raise ValueError
-                context.user_data['edit_preset_plan']['volume_gb'] = new_volume
+                context.user_data['edit_preset_plan']['volume_gb'] = volume
             except (ValueError, TypeError):
-                await update.message.reply_text("❌ لطفاً یک عدد صحیح وارد کنید.\n💡 برای نامحدود: 0 یا نامحدود")
+                await update.message.reply_text("❌ لطفاً یک عدد صحیح وارد کنید.")
                 return EDIT_VOLUME
+
+    plan = context.user_data['edit_preset_plan']
+    msg = f"⏳ مدت فعلی: `{plan['duration_days']} روز`\n\n"
+    msg += "مدت جدید را وارد کنید یا /skip بزنید:"
+
+    await update.message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
+    return EDIT_DURATION
 
     plan = context.user_data['edit_preset_plan']
     text = f"📍 مدت فعلی: `{plan['duration_days']} روز`\n\n"
@@ -408,16 +495,27 @@ async def get_new_plan_volume(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def get_new_plan_duration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دریافت مدت جدید"""
-    new_duration_text = update.message.text.strip()
-    if new_duration_text.lower() != '/skip':
+    text = update.message.text.strip()
+    
+    if should_cancel(text):
+        return await cancel_conversation(update, context)
+    
+    if not should_skip(text):
         try:
-            new_duration = int(new_duration_text)
-            if new_duration <= 0:
+            duration = int(text)
+            if duration <= 0:
                 raise ValueError
-            context.user_data['edit_preset_plan']['duration_days'] = new_duration
+            context.user_data['edit_preset_plan']['duration_days'] = duration
         except (ValueError, TypeError):
             await update.message.reply_text("❌ لطفاً یک عدد صحیح مثبت وارد کنید.")
             return EDIT_DURATION
+
+    plan = context.user_data['edit_preset_plan']
+    msg = f"💰 قیمت فعلی: `{plan['price']} تومان`\n\n"
+    msg += "قیمت جدید را وارد کنید یا /skip بزنید:"
+
+    await update.message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
+    return EDIT_PRICE
     
     plan = context.user_data['edit_preset_plan']
     text = f"📍 قیمت فعلی: `{format_price(plan['price'])} تومان`\n\n"
@@ -429,16 +527,22 @@ async def get_new_plan_duration(update: Update, context: ContextTypes.DEFAULT_TY
 
 async def get_new_plan_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دریافت قیمت جدید و نمایش انتخاب دسته"""
-    new_price_text = update.message.text.strip()
-    if new_price_text.lower() != '/skip':
+    text = update.message.text.strip()
+    
+    if should_cancel(text):
+        return await cancel_conversation(update, context)
+    
+    if not should_skip(text):
         try:
-            new_price = int(new_price_text)
-            if new_price < 0:
+            price = int(text)
+            if price < 0:
                 raise ValueError
-            context.user_data['edit_preset_plan']['price'] = new_price
+            context.user_data['edit_preset_plan']['price'] = price
         except (ValueError, TypeError):
             await update.message.reply_text("❌ لطفاً یک عدد صحیح غیرمنفی وارد کنید.")
             return EDIT_PRICE
+
+    # ادامه کد (نمایش انتخاب دسته)...
 
     categories = await crud_category.get_all_categories()
     
@@ -500,7 +604,7 @@ async def show_edit_confirmation(update: Update, context: ContextTypes.DEFAULT_T
 
     keyboard = [[
         InlineKeyboardButton("✅ ذخیره", callback_data="preset_confirm_edit"),
-        InlineKeyboardButton("❌ انصراف", callback_data="preset_cancel_edit")
+        InlineKeyboardButton("🔙 بازگشت", callback_data="preset_cancel_edit")
     ]]
     
     await update.message.reply_text(
@@ -531,7 +635,7 @@ async def show_edit_confirmation_query(query, context: ContextTypes.DEFAULT_TYPE
 
     keyboard = [[
         InlineKeyboardButton("✅ ذخیره", callback_data="preset_confirm_edit"),
-        InlineKeyboardButton("❌ انصراف", callback_data="preset_cancel_edit")
+        InlineKeyboardButton("🔙 بازگشت", callback_data="preset_cancel_edit")
     ]]
     
     await query.edit_message_text(
@@ -546,9 +650,9 @@ async def save_edited_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     """ذخیره تغییرات پلن"""
     query = update.callback_query
     await query.answer("در حال ذخیره تغییرات...")
-    
+
     plan_data = context.user_data.pop('edit_preset_plan', {})
-    
+
     if not plan_data:
         await query.edit_message_text("❌ اطلاعات پلن از دست رفت.")
         return ConversationHandler.END
@@ -556,26 +660,36 @@ async def save_edited_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     plan_id = plan_data.pop('id')
     category_ids = plan_data.pop('selected_categories', [])
     
+    # ذخیره دسته برای برگشت
+    if category_ids:
+        context.user_data['current_cat_id'] = category_ids[0]
+    else:
+        context.user_data['current_cat_id'] = 0
+
     success = await crud_preset.update_preset_plan(plan_id, plan_data, category_ids)
-    
+
     if success:
         await query.edit_message_text("✅ پلن با موفقیت ویرایش شد.")
     else:
         await query.edit_message_text("❌ خطا در ویرایش پلن.")
-    
-    await manage_preset_plans_menu(update, context)
+
+    await show_category_plans(update, context)
     return ConversationHandler.END
-
-
 async def cancel_edit_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """انصراف از ویرایش"""
     query = update.callback_query
     await query.answer()
-    context.user_data.pop('edit_preset_plan', None)
+    
+    # ذخیره دسته برای برگشت
+    plan_data = context.user_data.pop('edit_preset_plan', None)
+    if plan_data and plan_data.get('selected_categories'):
+        context.user_data['current_cat_id'] = plan_data['selected_categories'][0]
+    else:
+        context.user_data['current_cat_id'] = 0
+    
     await query.edit_message_text("❌ ویرایش پلن لغو شد.")
-    await manage_preset_plans_menu(update, context)
+    await show_category_plans(update, context)
     return ConversationHandler.END
-
 
 # ═══════════════════════════════════════════════════════════════
 # TOGGLE & DELETE
@@ -594,9 +708,52 @@ async def toggle_plan_status(update: Update, context: ContextTypes.DEFAULT_TYPE)
         status_text = "فعال" if new_status else "غیرفعال"
         await query.answer(f"پلن {status_text} شد ✓")
     
-    await manage_preset_plans_menu(update, context)
+    # برگشت به همون دسته
+    plan = await crud_preset.get_preset_plan_by_id(plan_id)
+    context.user_data['current_cat_id'] = plan.categories[0].id if plan and plan.categories else 0
+    await show_category_plans(update, context)
+
+async def move_plan_up(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """جابجایی پلن به بالا"""
+    query = update.callback_query
+    plan_id = int(query.data.split('_')[-1])
+    
+    # ذخیره دسته برای برگشت
+    plan = await crud_preset.get_preset_plan_by_id(plan_id)
+    cat_id = plan.categories[0].id if plan and plan.categories else 0
+
+    success = await crud_preset.move_plan_up(plan_id)
+
+    if success:
+        await query.answer("⬆️ جابجا شد")
+    else:
+        await query.answer("بالاتر نمیشه!")
+
+    # برگشت به همون دسته
+    context.user_data['current_cat_id'] = cat_id
+    await show_category_plans(update, context)
 
 
+async def move_plan_down(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """جابجایی پلن به پایین"""
+    query = update.callback_query
+    plan_id = int(query.data.split('_')[-1])
+    
+    # ذخیره دسته برای برگشت
+    plan = await crud_preset.get_preset_plan_by_id(plan_id)
+    cat_id = plan.categories[0].id if plan and plan.categories else 0
+
+    success = await crud_preset.move_plan_down(plan_id)
+
+    if success:
+        await query.answer("⬇️ جابجا شد")
+    else:
+        await query.answer("پایین‌تر نمیشه!")
+
+    # برگشت به همون دسته
+    context.user_data['current_cat_id'] = cat_id
+    await show_category_plans(update, context)
+    
 async def confirm_delete_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """تأیید حذف پلن"""
     query = update.callback_query
@@ -629,16 +786,22 @@ async def execute_delete_plan(update: Update, context: ContextTypes.DEFAULT_TYPE
     query = update.callback_query
     plan_id = int(query.data.split('_')[-1])
     
+    # قبل از حذف، دسته رو ذخیره کن
+    plan = await crud_preset.get_preset_plan_by_id(plan_id)
+    cat_id = plan.categories[0].id if plan and plan.categories else 0
+    context.user_data['current_cat_id'] = cat_id
+
     await query.answer("در حال حذف...")
-    
+
     success = await crud_preset.delete_preset_plan(plan_id)
-    
+
     if success:
         await query.edit_message_text("✅ پلن با موفقیت حذف شد.")
     else:
         await query.edit_message_text("❌ خطا در حذف پلن.")
-    
-    await manage_preset_plans_menu(update, context)
+
+    # برگشت به همون دسته
+    await show_category_plans(update, context)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -664,7 +827,7 @@ add_preset_plan_conv = ConversationHandler(
     },
     fallbacks=[
         CallbackQueryHandler(cancel_add_plan, pattern='^preset_cancel_add$'),
-        MessageHandler(filters.Regex('^❌ انصراف$'), cancel_conversation)
+        MessageHandler(filters.Regex('^🔙 بازگشت$'), cancel_conversation)
     ],
     conversation_timeout=600
 )
@@ -688,7 +851,7 @@ edit_preset_plan_conv = ConversationHandler(
     },
     fallbacks=[
         CallbackQueryHandler(cancel_edit_plan, pattern='^preset_cancel_edit$'),
-        MessageHandler(filters.Regex('^❌ انصراف$'), cancel_conversation)
+        MessageHandler(filters.Regex('^🔙 بازگشت$'), cancel_conversation)
     ],
     conversation_timeout=600
 )

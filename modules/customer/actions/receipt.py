@@ -7,6 +7,7 @@ from telegram.ext import (
     CallbackQueryHandler, 
     filters
 )
+from shared.invoice_utils import build_invoice_text, round_price
 from database.crud import panel_credential as crud_panel
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardRemove
 from telegram.ext import ContextTypes
@@ -162,37 +163,70 @@ async def handle_receipt_photo(update: Update, context: ContextTypes.DEFAULT_TYP
     plan_details = invoice.plan_details
     paid_from_wallet = float(invoice.from_wallet_amount or 0)
     payable_amount = total_price - paid_from_wallet
-    
-    # Fetch panel name if available
-    panel_name = _("customer.receipt.panel_not_specified")
+
+    panel_name = "نامشخص"
     if plan_details.get('panel_id'):
         panel = await crud_panel.get_panel_by_id(plan_details['panel_id'])
         if panel:
             panel_name = panel.name
 
-    caption = f"🧾 <b>{_('customer.receipt.admin_header', invoice_id=invoice_id)}</b>\n"
-    caption += "➖➖➖➖➖➖➖➖➖➖\n"
-    caption += f"👤 <b>{_('customer.receipt.admin_user_label')}</b> {html.escape(user.full_name)}\n"
-    caption += f"🔢 <b>{_('customer.receipt.admin_id_label')}</b> <code>{user.id}</code>\n\n"
-    
-    caption += f"📦 <b>{_('customer.receipt.admin_plan_details_label')}</b>\n"
-    
     invoice_type = plan_details.get('invoice_type', 'LEGACY')
-    if invoice_type == 'WALLET_CHARGE':
-        caption += f"▫️ {_('customer.receipt.admin_service_label')} <b>{_('customer.receipt.wallet_charge_label')}</b>\n"
-    else:
-        caption += f"🖥️ {_('customer.receipt.admin_panel_label')} <b>{html.escape(panel_name)}</b>\n"
-        caption += f"▫️ {_('customer.receipt.admin_service_label')} <code>{html.escape(plan_details.get('username', 'N/A'))}</code>\n"
-        caption += f"▫️ {_('customer.receipt.admin_volume_label')} {plan_details.get('volume', 'N/A')} GB\n"
-        duration = plan_details.get('duration', 'N/A')
-        duration_text = f"{duration} روز" if invoice_type != "DATA_TOP_UP" else _("customer.customer_service.data_top_up_label")
-        caption += f"▫️ {_('customer.receipt.admin_duration_label')} {duration_text}\n"
+    volume = plan_details.get('volume', 0)
+    duration = plan_details.get('duration', 0)
+    username = plan_details.get('username', 'N/A')
+    discount_code = plan_details.get('discount_code')
+    discount_amount = plan_details.get('discount_amount', 0)
+    original_price = plan_details.get('original_price', total_price)
 
-    caption += f"\n💰 <b>{_('customer.receipt.admin_financial_details_label')}</b>\n"
-    caption += f"▫️ {_('customer.receipt.admin_total_price_label')} {total_price:,.0f} تومان\n"
+    # ساخت caption
+    caption = f"🧾 <b>رسید پرداخت | فاکتور #{invoice_id}</b>\n"
+    caption += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    
+    caption += f"👤 <b>کاربر:</b> {html.escape(user.full_name)}\n"
+    caption += f"🆔 <b>آیدی:</b> <code>{user.id}</code>\n\n"
+    
+    if invoice_type == 'WALLET_CHARGE':
+        caption += f"💰 <b>نوع:</b> شارژ کیف پول\n"
+        caption += f"💵 <b>مبلغ:</b> {round_price(total_price):,} تومان\n"
+    else:
+        caption += f"📦 <b>جزئیات سرویس:</b>\n"
+        if invoice_type != 'DATA_TOP_UP':
+            caption += f"▫️ سرور: {html.escape(panel_name)}\n"
+            caption += f"▫️ نام کاربری: <code>{html.escape(str(username))}</code>\n"
+        
+        if volume == 0:
+            caption += f"▫️ حجم: نامحدود\n"
+        else:
+            caption += f"▫️ حجم: {volume} GB\n"
+        
+        if invoice_type != 'DATA_TOP_UP':
+            caption += f"▫️ مدت: {duration} روز\n"
+        else:
+            caption += f"▫️ نوع: خرید حجم اضافه\n"
+    
+    caption += f"\n💳 <b>جزئیات مالی:</b>\n"
+    caption += f"▫️ قیمت: {round_price(original_price):,} تومان\n"
+    
+    if discount_code and discount_amount > 0:
+        caption += f"▫️ تخفیف ({discount_code}): -{round_price(discount_amount):,} تومان\n"
+    
     if paid_from_wallet > 0:
-        caption += f"▫️ {_('customer.receipt.admin_wallet_deduction_label')} {paid_from_wallet:,.0f} تومان\n"
-    caption += f"▫️ {_('customer.receipt.admin_payable_label')} <b>{payable_amount:,.0f} تومان</b>\n"
+        caption += f"▫️ کسر از کیف پول: -{round_price(paid_from_wallet):,} تومان\n"
+    
+    caption += f"▫️ <b>قابل پرداخت: {round_price(payable_amount):,} تومان</b>\n"
+    
+    caption += "\n━━━━━━━━━━━━━━━━━━━━\n"
+    caption += "لطفاً پرداخت را تایید یا رد کنید."
+    # --- END: Building the new caption ---
+
+        # نمایش کد تخفیف اگه استفاده شده
+    discount_code = plan_details.get('discount_code')
+    if discount_code:
+        discount_amount = plan_details.get('discount_amount', 0)
+        caption += f"🏷 <b>کد تخفیف:</b> {discount_code}"
+        if discount_amount > 0:
+            caption += f" (-{int(discount_amount):,} تومان)"
+        caption += "\n"
     
     caption += "➖➖➖➖➖➖➖➖➖➖\n"
     caption += f"{_('customer.receipt.admin_footer')}"

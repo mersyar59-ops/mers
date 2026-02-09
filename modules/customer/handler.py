@@ -189,7 +189,7 @@ def register(app: Application):
             custom_purchase_actions.SELECT_PANEL: [
                 CallbackQueryHandler(custom_purchase_actions.select_panel_and_ask_username, pattern=r'^cp_select_panel_')
             ],
-            custom_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_username_and_ask_volume)],
+            custom_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_username_and_confirm)],
             custom_purchase_actions.ASK_VOLUME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_volume_and_ask_for_duration)],
             custom_purchase_actions.ASK_DURATION: [MessageHandler(IGNORE_MAIN_MENU_FILTER, custom_purchase_actions.get_duration_and_confirm)],
             custom_purchase_actions.CONFIRM_PLAN: [

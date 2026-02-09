@@ -142,4 +142,62 @@ async def toggle_preset_plan(plan_id: int) -> Optional[bool]:
             LOGGER.error(f"Failed to toggle preset plan {plan_id}: {e}", exc_info=True)
             return None
 
+async def move_plan_up(plan_id: int) -> bool:
+    """جابجایی پلن به بالا"""
+    async with get_session() as session:
+        try:
+            plan = await session.get(PresetPlan, plan_id)
+            if not plan or plan.display_order <= 1:
+                return False
+
+            # پیدا کردن پلن بالایی
+            stmt = (
+                select(PresetPlan)
+                .where(PresetPlan.display_order < plan.display_order)
+                .order_by(PresetPlan.display_order.desc())
+                .limit(1)
+            )
+            result = await session.execute(stmt)
+            upper_plan = result.scalar_one_or_none()
+
+            if not upper_plan:
+                return False
+
+            # جابجایی
+            plan.display_order, upper_plan.display_order = upper_plan.display_order, plan.display_order
+            await session.commit()
+            return True
+        except Exception:
+            await session.rollback()
+            return False
+
+
+async def move_plan_down(plan_id: int) -> bool:
+    """جابجایی پلن به پایین"""
+    async with get_session() as session:
+        try:
+            plan = await session.get(PresetPlan, plan_id)
+            if not plan:
+                return False
+
+            # پیدا کردن پلن پایینی
+            stmt = (
+                select(PresetPlan)
+                .where(PresetPlan.display_order > plan.display_order)
+                .order_by(PresetPlan.display_order.asc())
+                .limit(1)
+            )
+            result = await session.execute(stmt)
+            lower_plan = result.scalar_one_or_none()
+
+            if not lower_plan:
+                return False
+
+            # جابجایی
+            plan.display_order, lower_plan.display_order = lower_plan.display_order, plan.display_order
+            await session.commit()
+            return True
+        except Exception:
+            await session.rollback()
+            return False
 # --- END OF FILE database/crud/preset_plan.py ---

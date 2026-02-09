@@ -545,12 +545,17 @@ async def start_data_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def calculate_price_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from database.crud import pending_invoice as crud_invoice
+    from shared.financial_utils import calculate_payment_details
+    from shared.invoice_utils import build_invoice_text, build_invoice_keyboard, round_price
+    
     try:
         volume_gb = int(update.message.text.strip())
         if volume_gb <= 0: raise ValueError
     except (ValueError, TypeError):
         await update.message.reply_text(_("customer.customer_service.invalid_number_input"))
         return PROMPT_FOR_DATA_AMOUNT
+    
     tiers = await crud_volumetric.get_all_pricing_tiers()
     price_per_gb = 0
     if tiers:
@@ -559,24 +564,62 @@ async def calculate_price_and_confirm(update: Update, context: ContextTypes.DEFA
                 price_per_gb = tier.price_per_gb
                 break
         if price_per_gb == 0: price_per_gb = tiers[-1].price_per_gb
+    
     if price_per_gb == 0:
         await update.message.reply_text(_("customer.customer_service.pricing_system_error"))
         return ConversationHandler.END
-    total_price = volume_gb * price_per_gb
+    
+    total_price = round_price(volume_gb * price_per_gb)
     username = context.user_data.get('purchase_data_username')
-    context.user_data['purchase_data_details'] = {
-        "volume": volume_gb, 
-        "price": total_price, 
-        "plan_type": "data_top_up", 
+    user_id = update.effective_user.id
+    
+    # محاسبه پرداخت
+    payment_info = await calculate_payment_details(user_id, total_price)
+    
+    plan_details = {
+        "volume": volume_gb,
+        "price": total_price,
+        "plan_type": "data_top_up",
         "username": username,
         "invoice_type": "DATA_TOP_UP"
     }
-    text = _("customer.customer_service.data_purchase_invoice_preview", username=f"`{username}`", volume=volume_gb, price=total_price)
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton(_("keyboards.buttons.confirm_and_get_invoice"), callback_data="confirm_data_purchase_final")],
-        [InlineKeyboardButton(_("keyboards.buttons.cancel"), callback_data=f"select_service_{username}")]])
+    
+    # ایجاد فاکتور
+    invoice_obj = await crud_invoice.create_pending_invoice({
+        'user_id': user_id,
+        'plan_details': plan_details,
+        'price': total_price,
+        'from_wallet_amount': payment_info["paid_from_wallet"]
+    })
+    
+    if not invoice_obj:
+        await update.message.reply_text("❌ خطا در ایجاد فاکتور.")
+        return ConversationHandler.END
+    
+    context.user_data['invoice_id'] = invoice_obj.invoice_id
+    context.user_data['purchase_data_details'] = plan_details
+    
+    # ساخت فاکتور
+    text = await build_invoice_text(
+        invoice_id=str(invoice_obj.invoice_id),
+        username=username,
+        volume_gb=volume_gb,
+        price=total_price,
+        paid_from_wallet=payment_info['paid_from_wallet'],
+        payable_amount=payment_info['payable_amount']
+    )
+    
+    keyboard = await build_invoice_keyboard(
+        invoice_id=str(invoice_obj.invoice_id),
+        price=total_price,
+        has_sufficient_funds=payment_info['has_sufficient_funds'],
+        show_discount=False,
+        receipt_callback="send_receipt_now",
+        cancel_callback=f"select_service_{username}"
+    )
+    
     await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
-    return CONFIRM_DATA_PURCHASE
+    return ConversationHandler.END
 
 
 async def generate_data_purchase_invoice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:

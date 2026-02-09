@@ -4,7 +4,7 @@ from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
-
+from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
 from database.crud import (
     financial_setting as crud_financial,
     user_note as crud_user_note,
@@ -21,19 +21,21 @@ LOGGER = logging.getLogger(__name__)
 
 
 async def send_renewal_invoice_to_user(context: ContextTypes.DEFAULT_TYPE, user_telegram_id: int, username: str, renewal_days: int, price: int, data_limit_gb: int):
+    from shared.invoice_utils import build_invoice_text, build_invoice_keyboard
+    
     try:
         financials = await crud_financial.load_financial_settings()
         if not financials or not financials.card_holder or not financials.card_number:
             LOGGER.error(f"Cannot send renewal invoice to {username}: Financial settings not configured.")
             return
 
-        # 1. اول محاسبه را انجام می‌دهیم
+        # 1. محاسبه پرداخت
         payment_info = await calculate_payment_details(user_telegram_id, price)
         payable_amount = payment_info["payable_amount"]
         paid_from_wallet = payment_info["paid_from_wallet"]
         has_sufficient_funds = payment_info["has_sufficient_funds"]
 
-        # 2. جزئیات پلن را آماده می‌کنیم
+        # 2. جزئیات پلن
         plan_details = {
             'invoice_type': 'RENEWAL',
             'username': username,
@@ -41,13 +43,13 @@ async def send_renewal_invoice_to_user(context: ContextTypes.DEFAULT_TYPE, user_
             'volume': data_limit_gb,
             'price': price
         }
-        
-        # 3. فاکتور را می‌سازیم و مقدار کسر از کیف پول را هم ذخیره می‌کنیم
+
+        # 3. ساخت فاکتور در دیتابیس
         invoice_obj = await crud_invoice.create_pending_invoice({
             'user_id': user_telegram_id,
             'plan_details': plan_details,
             'price': price,
-            'from_wallet_amount': paid_from_wallet  # <-- این مقدار بسیار مهم است
+            'from_wallet_amount': paid_from_wallet
         })
 
         if not invoice_obj:
@@ -55,64 +57,37 @@ async def send_renewal_invoice_to_user(context: ContextTypes.DEFAULT_TYPE, user_
             return
 
         invoice_id = invoice_obj.invoice_id
-        payment_info = await calculate_payment_details(user_telegram_id, price)
-        payable_amount = payment_info["payable_amount"]
-        paid_from_wallet = payment_info["paid_from_wallet"]
-        has_sufficient_funds = payment_info["has_sufficient_funds"]
 
-        # Build beautiful invoice text
-        text = f"🧾 {_('renewal.combined_invoice_title')}\n"
-        text += "➖➖➖➖➖➖➖➖➖➖\n"
-        text += f"📄 {_('renewal.invoice_number_label')} `{invoice_id}`\n\n"
+        # 4. ساخت متن فاکتور با تابع مشترک
+        text = await build_invoice_text(
+            invoice_id=str(invoice_id),
+            username=username,
+            volume_gb=data_limit_gb,
+            duration_days=renewal_days,
+            price=price,
+            paid_from_wallet=paid_from_wallet,
+            payable_amount=payable_amount
+        )
 
-        text += f"🔻 {_('renewal.service_details_label')}\n"
-        text += f"👤 {_('renewal.username_label')} `{username}`\n"
-        text += f"📦 {_('renewal.volume_label')} *{data_limit_gb} GB*\n"
-        text += f"⏳ {_('renewal.duration_label')} *{renewal_days} {_('renewal.days')}*\n\n"
+        # 5. ساخت کیبورد با تابع مشترک
+        send_receipt_callback = SendReceipt(invoice_id=invoice_id).to_string()
+        keyboard = await build_invoice_keyboard(
+            invoice_id=str(invoice_id),
+            price=price,
+            has_sufficient_funds=has_sufficient_funds,
+            show_discount=True,
+            has_discount=False,
+            discount_callback=f"renewal_apply_discount_{invoice_id}",
+            receipt_callback=send_receipt_callback,
+            cancel_callback="payment_back_to_menu"
+        )
 
-        text += f"💳 {_('renewal.payment_details_label')}\n"
-        text += f"💰 {_('renewal.total_price_label')} `{price:,.0f}` {_('renewal.toman')}\n"
-
-        if paid_from_wallet > 0:
-            text += f"💸 {_('renewal.wallet_deduction_label')} `-{paid_from_wallet:,.0f}` {_('renewal.toman')}\n"
-
-        text += "➖➖➖➖➖➖➖➖➖➖\n"
-        text += f"✅ {_('renewal.payable_amount_label')} *{payable_amount:,.0f} {_('renewal.toman')}*\n\n"
-
-        if payable_amount > 0 and financials.card_number:
-            text += f"👇 {_('renewal.card_info_label')}\n"
-            text += f"▪️ {_('renewal.card_number_label')} `{financials.card_number}`\n"
-            text += f"▪️ {_('renewal.card_holder_label')} *{financials.card_holder}*\n\n"
-            text += f"{_('renewal.send_receipt_prompt')}"
-
-        # Build keyboard
-        keyboard_rows = []
-
-        # Discount button (only if enabled)
-        bot_settings = await crud_bot_setting.load_bot_settings()
-        is_discount_enabled = bot_settings.get('is_discount_enabled', True)
-        if is_discount_enabled:
-            keyboard_rows.append([
-                InlineKeyboardButton(_("buttons.apply_discount_code"), callback_data=f"renewal_apply_discount_{invoice_id}")
-            ])
-
-        if has_sufficient_funds:
-            wallet_button_text = _("buttons.pay_with_wallet_full", price=f"{int(price):,}")
-            keyboard_rows.append([
-                InlineKeyboardButton(wallet_button_text, callback_data=f"wallet_pay_{invoice_id}")
-            ])
-        elif payable_amount > 0:
-            send_receipt_callback = SendReceipt(invoice_id=invoice_id).to_string()
-            keyboard_rows.append([
-                InlineKeyboardButton(_("buttons.send_receipt"), callback_data=send_receipt_callback)
-            ])
-
-        keyboard_rows.append([
-            InlineKeyboardButton(_("buttons.back_to_menu"), callback_data="payment_back_to_menu")
-        ])
-        keyboard = InlineKeyboardMarkup(keyboard_rows)
-
-        await context.bot.send_message(chat_id=user_telegram_id, text=text, parse_mode=ParseMode.MARKDOWN, reply_markup=keyboard)
+        await context.bot.send_message(
+            chat_id=user_telegram_id, 
+            text=text, 
+            parse_mode=ParseMode.MARKDOWN, 
+            reply_markup=keyboard
+        )
         LOGGER.info(f"Renewal invoice #{invoice_id} sent to user {username} ({user_telegram_id}). Payable: {payable_amount}, From Wallet: {paid_from_wallet}")
 
     except TelegramError as e:

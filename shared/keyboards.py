@@ -295,8 +295,8 @@ def get_plan_management_keyboard() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
-                _("keyboards.inline_keyboards.plan_management.back_to_financial_settings"),
-                callback_data="back_to_financial_settings"
+                "🔙 بازگشت",
+                callback_data="back_to_main_settings"
             )
         ]
     ]

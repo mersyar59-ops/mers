@@ -27,6 +27,11 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
     1. Renew with same plan (if info exists)
     2. Choose new plan (goes to shop)
     """
+    from database.crud import volumetric_tier as crud_volumetric
+    from database.crud import duration_tier as crud_duration
+    from database.crud import financial_setting as crud_financial
+    from shared.invoice_utils import round_price
+    
     query = update.callback_query
     await query.answer()
 
@@ -39,15 +44,46 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
     # Build keyboard
     keyboard_rows = []
 
-    # اگه اطلاعات پلن قبلی ثبت شده، دکمه تمدید با پلن قبلی رو نشون بده
-    if note_data and note_data.subscription_price and note_data.subscription_price > 0:
-        price = note_data.subscription_price
-        keyboard_rows.append([
-            InlineKeyboardButton(
-                _("renewal.button_renew_same_plan", price=f"{int(price):,}"),
-                callback_data=f"renew_same_{marzban_username}"
-            )
-        ])
+    # اگه اطلاعات پلن قبلی ثبت شده، قیمت جدید رو محاسبه کن
+    if note_data and note_data.subscription_duration:
+        duration = note_data.subscription_duration or 30
+        data_limit_gb = note_data.subscription_data_limit_gb or 0
+        
+        # محاسبه قیمت جدید
+        tiers = await crud_volumetric.get_all_pricing_tiers()
+        duration_tiers = await crud_duration.get_all_duration_tiers()
+        financial_settings = await crud_financial.load_financial_settings()
+        
+        # محاسبه قیمت حجم
+        price_per_gb = financial_settings.base_daily_price if financial_settings else 0
+        if tiers and data_limit_gb > 0:
+            for tier in sorted(tiers, key=lambda t: t.volume_limit_gb):
+                if data_limit_gb <= tier.volume_limit_gb:
+                    price_per_gb = tier.price_per_gb
+                    break
+            else:
+                price_per_gb = tiers[-1].price_per_gb
+        
+        # محاسبه قیمت مدت
+        price_per_day = financial_settings.base_daily_price if financial_settings else 0
+        if duration_tiers:
+            for tier in sorted(duration_tiers, key=lambda t: t.day_limit):
+                if duration <= tier.day_limit:
+                    price_per_day = tier.price_per_day
+                    break
+            else:
+                price_per_day = duration_tiers[-1].price_per_day
+        
+        # قیمت نهایی
+        new_price = round_price((price_per_gb * data_limit_gb) + (price_per_day * duration))
+        
+        if new_price > 0:
+            keyboard_rows.append([
+                InlineKeyboardButton(
+                    _("renewal.button_renew_same_plan", price=f"{int(new_price):,}"),
+                    callback_data=f"renew_same_{marzban_username}"
+                )
+            ])
 
     # دکمه انتخاب پلن جدید (همیشه نمایش داده میشه)
     keyboard_rows.append([
@@ -61,7 +97,7 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
     keyboard_rows.append([
         InlineKeyboardButton(
             _("buttons.cancel"),
-            callback_data="customer_back_to_main_menu"  # ← تغییر داده شد
+            callback_data="customer_back_to_main_menu"
         )
     ])
 
@@ -77,7 +113,12 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def handle_renew_same_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Renew with the same plan as before."""
+    """Renew with the same plan as before - با قیمت جدید."""
+    from database.crud import volumetric_tier as crud_volumetric
+    from database.crud import duration_tier as crud_duration
+    from database.crud import financial_setting as crud_financial
+    from shared.invoice_utils import round_price
+    
     query = update.callback_query
     await query.answer()
 
@@ -86,16 +127,54 @@ async def handle_renew_same_plan(update: Update, context: ContextTypes.DEFAULT_T
 
     note_data = await crud_user_note.get_user_note(marzban_username)
 
-    if not note_data or not note_data.subscription_price or note_data.subscription_price <= 0:
+    if not note_data:
         await query.edit_message_text(
             text=_("renewal.error_no_subscription_info"),
             reply_markup=None
         )
         return ConversationHandler.END
 
-    price = note_data.subscription_price
     duration = note_data.subscription_duration or 30
     data_limit_gb = note_data.subscription_data_limit_gb or 0
+
+    # محاسبه قیمت جدید بر اساس نرخ فعلی
+    tiers = await crud_volumetric.get_all_pricing_tiers()
+    duration_tiers = await crud_duration.get_all_duration_tiers()
+    financial_settings = await crud_financial.load_financial_settings()
+    
+    # محاسبه قیمت حجم
+    price_per_gb = financial_settings.base_daily_price if financial_settings else 0
+    if tiers and data_limit_gb > 0:
+        for tier in sorted(tiers, key=lambda t: t.volume_limit_gb):
+            if data_limit_gb <= tier.volume_limit_gb:
+                price_per_gb = tier.price_per_gb
+                break
+        else:
+            price_per_gb = tiers[-1].price_per_gb
+    
+    # محاسبه قیمت مدت
+    price_per_day = financial_settings.base_daily_price if financial_settings else 0
+    if duration_tiers:
+        for tier in sorted(duration_tiers, key=lambda t: t.day_limit):
+            if duration <= tier.day_limit:
+                price_per_day = tier.price_per_day
+                break
+        else:
+            price_per_day = duration_tiers[-1].price_per_day
+    
+    # قیمت نهایی
+    new_price = round_price((price_per_gb * data_limit_gb) + (price_per_day * duration))
+    
+    if new_price <= 0:
+        # اگه نتونستیم قیمت جدید محاسبه کنیم، از قیمت قدیمی استفاده کن
+        new_price = note_data.subscription_price or 0
+    
+    if new_price <= 0:
+        await query.edit_message_text(
+            text=_("renewal.error_no_subscription_info"),
+            reply_markup=None
+        )
+        return ConversationHandler.END
 
     await query.edit_message_text(text=_("renewal.generating_invoice"), reply_markup=None)
 
@@ -104,7 +183,7 @@ async def handle_renew_same_plan(update: Update, context: ContextTypes.DEFAULT_T
         user_telegram_id=user_id,
         username=marzban_username,
         renewal_days=duration,
-        price=price,
+        price=new_price,
         data_limit_gb=data_limit_gb
     )
 

@@ -194,7 +194,10 @@ def register(application: Application):
         CallbackQueryHandler(preset_plans_admin.toggle_plan_status, pattern=r'^preset_toggle_'),
         CallbackQueryHandler(preset_plans_admin.confirm_delete_plan, pattern=r'^preset_delete_'),
         CallbackQueryHandler(preset_plans_admin.execute_delete_plan, pattern=r'^preset_do_delete_'),
-        
+        CallbackQueryHandler(preset_plans_admin.show_category_plans, pattern=r'^preset_cat_view_'),
+        CallbackQueryHandler(preset_plans_admin.move_plan_up, pattern=r'^preset_up_'),
+        CallbackQueryHandler(preset_plans_admin.move_plan_down, pattern=r'^preset_down_'),
+
 
         CallbackQueryHandler(preset_categories_admin.manage_categories_menu, pattern=r'^admin_manage_categories$'),
         CallbackQueryHandler(preset_categories_admin.toggle_category, pattern=r'^cat_toggle_'),

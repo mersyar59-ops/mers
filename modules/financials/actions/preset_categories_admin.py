@@ -6,7 +6,7 @@ from telegram.ext import (
     MessageHandler, filters
 )
 from telegram.constants import ParseMode
-
+from shared.helpers import should_skip, should_cancel
 from database.crud import preset_category as crud_category
 from shared.translator import _
 
@@ -199,11 +199,25 @@ async def get_new_category_name(update: Update, context: ContextTypes.DEFAULT_TY
 async def get_new_category_icon(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """دریافت آیکون جدید و تأیید"""
     new_icon = update.message.text.strip()
+    
+    # چک بازگشت
+    if new_icon == "🔙 بازگشت":
+        context.user_data.pop('edit_category', None)
+        await update.message.reply_text("❌ ویرایش لغو شد.")
+        await manage_categories_menu(update, context)
+        return ConversationHandler.END
+    
+    # چک وجود edit_category
+    if 'edit_category' not in context.user_data:
+        await update.message.reply_text("❌ اطلاعات از دست رفت. دوباره تلاش کنید.")
+        await manage_categories_menu(update, context)
+        return ConversationHandler.END
+    
     if new_icon.lower() != '/skip':
         context.user_data['edit_category']['icon'] = new_icon[:10]
-    
+
     cat = context.user_data['edit_category']
-    
+
     text = "📋 *خلاصه تغییرات:*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
     text += f"🏷 نام: *{cat['name']}*\n"
@@ -217,8 +231,8 @@ async def get_new_category_icon(update: Update, context: ContextTypes.DEFAULT_TY
     
     await update.message.reply_text(
         text, 
-        reply_markup=InlineKeyboardMarkup(keyboard), 
-        parse_mode=ParseMode.MARKDOWN
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=InlineKeyboardMarkup(keyboard)
     )
     return CONFIRM_EDIT
 
