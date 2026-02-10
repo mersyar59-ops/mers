@@ -111,9 +111,14 @@ async def handle_service_cfgnav(update: Update, context: ContextTypes.DEFAULT_TY
 
     api = await _get_api_for_panel(panel_id)
     if not api:
+        await q.answer(translator.get("customer.config_stepper.panel_error"), show_alert=True)
         return
 
-    user_data = await api.get_user_data(username) or {}
+    user_data = await api.get_user_data(username)
+    if not user_data or "error" in user_data:
+        await q.answer(translator.get("customer.config_stepper.connection_error"), show_alert=True)
+        return
+
     sub_url = user_data.get("subscription_url") or ""
     links = user_data.get("links") or []
     if not isinstance(links, list):

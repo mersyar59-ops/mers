@@ -70,9 +70,24 @@ class MarzbanPanel(PanelAPI):
         return response.get("users") if "error" not in response else None
 
     async def get_user_data(self, username: str) -> Optional[Dict[str, Any]]:
-        if not username: return None
+        """
+        Returns user data dict on success.
+        Returns None if user not found (404).
+        Returns {"error": "...", "network_error": True} on connection issues.
+        """
+        if not username:
+            return None
         response = await self._api_request("GET", f"/api/user/{username}")
-        return response if "error" not in response else None
+        if "error" not in response:
+            return response
+
+        # Distinguish between "user not found" and "network error"
+        status_code = response.get("status_code", 0)
+        if status_code == 404:
+            return None  # User truly deleted from panel
+        else:
+            # Network error or server error - don't treat as deleted
+            return {"error": response["error"], "network_error": True}
 
     async def create_user(self, payload: dict) -> Tuple[bool, Any]:
         response = await self._api_request("POST", "/api/user", json=payload)

@@ -164,14 +164,17 @@ async def handle_my_service(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 
                 # ✨ OPTIMIZATION: Get ONLY this user's data, not the whole list
                 user_data = await api.get_user_data(link.marzban_username)
-                
-                if user_data:
+
+                if user_data and "error" not in user_data:
                     user_data['panel_name'] = link.panel.name
                     user_data['panel_id'] = link.panel.id
-                    user_data['username'] = link.marzban_username 
+                    user_data['username'] = link.marzban_username
                     return user_data
+                elif user_data and user_data.get("network_error"):
+                    # Network/server error - DON'T delete the link
+                    return {'unavailable': link.marzban_username, 'reason': 'network_error'}
                 else:
-                    # ✅ FIX: User not found in panel - mark as deleted, not unavailable
+                    # User truly not found (404) - safe to mark as deleted
                     return {'deleted_from_panel': link.marzban_username}
                     
             except Exception as e:
