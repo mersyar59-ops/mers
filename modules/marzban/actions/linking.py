@@ -12,7 +12,7 @@ from shared.panel_utils import get_user_data_from_panels as get_user_data
 from config import config
 
 # Conversation state
-GET_CUSTOMER_ID = 0
+GET_CUSTOMER_ID = 99
 
 
 # ============================================================================

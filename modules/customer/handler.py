@@ -233,7 +233,11 @@ def register(app: Application):
             CallbackQueryHandler(unlimited_purchase_actions.select_panel_and_ask_username, pattern=r'^unlim_select_panel_')
         ],
         unlimited_purchase_actions.ASK_USERNAME: [MessageHandler(IGNORE_MAIN_MENU_FILTER, unlimited_purchase_actions.get_username_and_ask_plan)],
-        unlimited_purchase_actions.CHOOSE_PLAN: [CallbackQueryHandler(unlimited_purchase_actions.select_plan_and_confirm, pattern=r'^unlim_select_')],
+        unlimited_purchase_actions.CHOOSE_PLAN: [
+            CallbackQueryHandler(unlimited_purchase_actions.show_category_plans, pattern=r'^unlim_cat_'),
+            CallbackQueryHandler(unlimited_purchase_actions.back_to_categories, pattern=r'^unlim_back_to_categories$'),
+            CallbackQueryHandler(unlimited_purchase_actions.select_plan_and_confirm, pattern=r'^unlim_select_'),
+        ],
         unlimited_purchase_actions.CONFIRM_UNLIMITED_PLAN: [
             CallbackQueryHandler(unlimited_purchase_actions.generate_unlimited_invoice, pattern=r'^unlim_send_receipt_now$'),
             CallbackQueryHandler(unlimited_purchase_actions.ask_discount_code, pattern=r'^unlim_apply_discount$'),

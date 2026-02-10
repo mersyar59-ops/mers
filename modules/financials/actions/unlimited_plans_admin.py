@@ -19,35 +19,74 @@ GET_NAME, GET_PRICE, GET_IPS, GET_DURATION, GET_SORT_ORDER, CONFIRM_ADD = range(
 
 
 async def manage_unlimited_plans_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show unlimited plan categories as menu (like preset plans)."""
     from shared.translator import _
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+
     query = update.callback_query
     await query.answer()
 
-    all_plans = await crud_unlimited_plan.get_all_unlimited_plans()
-    
+    categories = await crud_unlim_cat.get_categories_with_plans()
+
     text = _("financials_unlimited.menu_title")
     keyboard_rows = []
 
-    if not all_plans:
-        text += _("financials_unlimited.no_plans_found")
+    if not categories:
+        text += "هیچ دسته‌ای تعریف نشده. ابتدا از مدیریت دسته‌ها یک دسته بسازید."
     else:
-        text += _("financials_unlimited.plans_list_title")
-        for plan in all_plans:
-            status_icon = "✅" if plan.is_active else "❌"
-            plan_name_escaped = html.escape(plan.plan_name)
-            # ✅ اضافه شدن duration
-            plan_text = f"{status_icon} {plan_name_escaped} - {plan.price:,} تومان - {plan.duration_days} روز - {plan.max_ips} کاربر"
-            
-            plan_buttons = [
-                InlineKeyboardButton(_("financials_unlimited.button_delete"), callback_data=f"unlimplan_delete_{plan.id}"),
-                InlineKeyboardButton(_("financials_unlimited.button_toggle_status"), callback_data=f"unlimplan_toggle_{plan.id}")
-            ]
-            keyboard_rows.append([InlineKeyboardButton(plan_text, callback_data=f"unlimplan_noop_{plan.id}")])
-            keyboard_rows.append(plan_buttons)
+        text += "👇 یک دسته را انتخاب کنید:\n"
+        for cat in categories:
+            all_plans = cat.plans if cat.plans else []
+            active_count = len([p for p in all_plans if p.is_active])
+            total_count = len(all_plans)
+            status_icon = "✅" if cat.is_active else "❌"
+            cat_name = html.escape(cat.name)
+            button_text = f"{status_icon} {cat.icon} {cat_name} ({active_count}/{total_count} پلن)"
+            keyboard_rows.append([
+                InlineKeyboardButton(button_text, callback_data=f"unlimadmin_cat_{cat.id}")
+            ])
 
+    keyboard_rows.append([InlineKeyboardButton("📁 مدیریت دسته‌ها", callback_data="unlimcat_manage")])
     keyboard_rows.append([InlineKeyboardButton(_("financials_unlimited.button_add_new"), callback_data="unlimplan_add_new")])
     keyboard_rows.append([InlineKeyboardButton(_("financials_settings.button_back_to_payment_methods"), callback_data="back_to_plan_management")])
-    
+
+    await query.edit_message_text(text=text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
+
+
+async def show_category_plans_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show plans inside a category for admin management."""
+    from shared.translator import _
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+
+    query = update.callback_query
+    await query.answer()
+
+    cat_id = int(query.data.split('_')[-1])
+    category = await crud_unlim_cat.get_category_by_id(cat_id)
+
+    if not category:
+        await query.edit_message_text("❌ دسته پیدا نشد.")
+        return
+
+    text = f"{category.icon} <b>{html.escape(category.name)}</b>\n\n"
+    keyboard_rows = []
+
+    if not category.plans:
+        text += "هیچ پلنی در این دسته نیست."
+    else:
+        for plan in sorted(category.plans, key=lambda p: p.sort_order):
+            status_icon = "✅" if plan.is_active else "❌"
+            plan_name_escaped = html.escape(plan.plan_name)
+            plan_text = f"{status_icon} {plan_name_escaped} - {plan.price:,} تومان - {plan.max_ips} کاربر"
+
+            keyboard_rows.append([InlineKeyboardButton(plan_text, callback_data=f"unlimplan_noop_{plan.id}")])
+            keyboard_rows.append([
+                InlineKeyboardButton(_("financials_unlimited.button_delete"), callback_data=f"unlimplan_delete_{plan.id}"),
+                InlineKeyboardButton(_("financials_unlimited.button_toggle_status"), callback_data=f"unlimplan_toggle_{plan.id}")
+            ])
+
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت به دسته‌ها", callback_data="admin_manage_unlimited")])
+
     await query.edit_message_text(text=text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
 
 

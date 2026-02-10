@@ -25,11 +25,13 @@ async def create_or_update_user_note(
     duration: Optional[int] = None,
     data_limit_gb: Optional[int] = None,
     note: Optional[str] = None,
-    is_test_account: Optional[bool] = None,  # <--- این خط اضافه شده
+    is_test_account: Optional[bool] = None,
+    ip_limit: Optional[int] = None,
+    unlimited_plan_id: Optional[int] = None,
+    preset_plan_id: Optional[int] = None,
 ) -> Optional[UserNote]:
     """
     Creates a new user note or updates an existing one with new details.
-    Pass a value to a parameter to update it.
     """
     async with get_session() as session:
         try:
@@ -47,8 +49,14 @@ async def create_or_update_user_note(
                 db_note.subscription_data_limit_gb = data_limit_gb
             if note is not None:
                 db_note.note = note
-            if is_test_account is not None:  # <--- این سه خط اضافه شده
+            if is_test_account is not None:
                 db_note.is_test_account = is_test_account
+            if ip_limit is not None:
+                db_note.ip_limit = ip_limit
+            if unlimited_plan_id is not None:
+                db_note.unlimited_plan_id = unlimited_plan_id
+            if preset_plan_id is not None:
+                db_note.preset_plan_id = preset_plan_id
 
             await session.commit()
             await session.refresh(db_note)
@@ -57,7 +65,6 @@ async def create_or_update_user_note(
             LOGGER.error(f"Could not create or update user note for '{marzban_username}': {e}", exc_info=True)
             return None
 
-# --- تابع جدید ---
 async def delete_user_note(marzban_username: str) -> bool:
     """Deletes a user note completely by marzban_username."""
     async with get_session() as session:

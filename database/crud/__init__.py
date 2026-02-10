@@ -11,6 +11,7 @@ from . import panel_credential
 from . import pending_invoice
 from . import template_config
 from . import unlimited_plan
+from . import unlimited_plan_category
 from . import user
 from . import user_note
 from . import volumetric_tier

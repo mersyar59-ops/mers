@@ -160,21 +160,103 @@ async def get_username_and_ask_plan(update: Update, context: ContextTypes.DEFAUL
 
     existing_user = await _get_user_from_all_panels(username_to_check)
     context.user_data['unlimited_plan']['username'] = username_to_check
-    active_plans = await crud_unlimited_plan.get_active_unlimited_plans()
-    if not active_plans:
-        await update.message.reply_text(_("unlimited_purchase.no_plans_available"), reply_markup=await get_customer_shop_keyboard())
-        return ConversationHandler.END
+    from database.crud import unlimited_plan_category as crud_unlim_cat
 
-    keyboard_rows = [
-        [InlineKeyboardButton(_("unlimited_purchase.plan_button_format", name=p.plan_name, price=f"{p.price:,}"), callback_data=f"unlim_select_{p.id}")] 
-        for p in active_plans
-    ]
+    categories = await crud_unlim_cat.get_categories_with_plans()
+
+    if not categories:
+        # Fallback: no categories, show all plans flat
+        active_plans = await crud_unlimited_plan.get_active_unlimited_plans()
+        if not active_plans:
+            await update.message.reply_text(_("unlimited_purchase.no_plans_available"), reply_markup=await get_customer_shop_keyboard())
+            return ConversationHandler.END
+
+        keyboard_rows = [
+            [InlineKeyboardButton(_("unlimited_purchase.plan_button_format", name=p.plan_name, price=f"{p.price:,}"), callback_data=f"unlim_select_{p.id}")]
+            for p in active_plans
+        ]
+        keyboard_rows.append([_get_cancel_button()])
+        text = _("unlimited_purchase.step2_ask_plan", username=username_to_check)
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
+        return CHOOSE_PLAN
+
+    # Save username for later
+    context.user_data['unlimited_plan']['username'] = username_to_check
+
+    keyboard_rows = []
+    for cat in categories:
+        active_plans = [p for p in cat.plans if p.is_active]
+        if active_plans:
+            button_text = f"{cat.icon} {cat.name} ({len(active_plans)} پلن)"
+            keyboard_rows.append([
+                InlineKeyboardButton(button_text, callback_data=f"unlim_cat_{cat.id}")
+            ])
+
     keyboard_rows.append([_get_cancel_button()])
-    
-    text = _("unlimited_purchase.step2_ask_plan", username=username_to_check)
+
+    text = f"💎 <b>پلن‌های نامحدود</b>\n━━━━━━━━━━━━━━━━━━━━\n\n👇 یک دسته را انتخاب کنید:"
     await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
     return CHOOSE_PLAN
+async def show_category_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show plans of a selected category."""
+    from database.crud import unlimited_plan_category as crud_unlim_cat
 
+    query = update.callback_query
+    await query.answer()
+
+    cat_id = int(query.data.split('_')[-1])
+    category = await crud_unlim_cat.get_category_by_id(cat_id)
+
+    if not category:
+        await query.edit_message_text("❌ دسته پیدا نشد.")
+        return ConversationHandler.END
+
+    active_plans = [p for p in category.plans if p.is_active]
+
+    if not active_plans:
+        await query.edit_message_text("❌ این دسته پلن فعالی ندارد.")
+        return ConversationHandler.END
+
+    keyboard_rows = []
+    for p in sorted(active_plans, key=lambda x: x.sort_order):
+        keyboard_rows.append([
+            InlineKeyboardButton(
+                _("unlimited_purchase.plan_button_format", name=p.plan_name, price=f"{p.price:,}"),
+                callback_data=f"unlim_select_{p.id}"
+            )
+        ])
+
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت به دسته‌ها", callback_data="unlim_back_to_categories")])
+
+    text = f"{category.icon} <b>{category.name}</b>\n━━━━━━━━━━━━━━━━━━━━\n\n👇 یک پلن را انتخاب کنید:"
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
+    return CHOOSE_PLAN
+
+
+async def back_to_categories(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Go back to category list."""
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+
+    query = update.callback_query
+    await query.answer()
+
+    categories = await crud_unlim_cat.get_categories_with_plans()
+
+    keyboard_rows = []
+    for cat in categories:
+        active_plans = [p for p in cat.plans if p.is_active]
+        if active_plans:
+            button_text = f"{cat.icon} {cat.name} ({len(active_plans)} پلن)"
+            keyboard_rows.append([
+                InlineKeyboardButton(button_text, callback_data=f"unlim_cat_{cat.id}")
+            ])
+
+    keyboard_rows.append([_get_cancel_button()])
+
+    text = f"💎 <b>پلن‌های نامحدود</b>\n━━━━━━━━━━━━━━━━━━━━\n\n👇 یک دسته را انتخاب کنید:"
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.HTML)
+    return CHOOSE_PLAN
+    
 async def select_plan_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Shows combined invoice with card info directly - creates invoice first."""
     from database.crud import financial_setting as crud_financial

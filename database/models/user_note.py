@@ -20,9 +20,10 @@ class UserNote(Base):
     subscription_data_limit_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     subscription_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_test_account: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ip_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    unlimited_plan_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    preset_plan_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
-    # Define the foreign key relationship to marzban_telegram_links
-    # This assumes a one-to-one relationship from UserNote to MarzbanTelegramLink
     link: Mapped[Optional[MarzbanTelegramLink]] = relationship(
         "MarzbanTelegramLink",
         primaryjoin="foreign(UserNote.username) == MarzbanTelegramLink.marzban_username",

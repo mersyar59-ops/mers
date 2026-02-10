@@ -185,19 +185,23 @@ def register(application: Application) -> None:
         entry_points=[CallbackQueryHandler(note.prompt_for_note_details, pattern=r'^note_')],
         states={
             note.GET_DURATION: [
-                exit_handler, 
-                MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_duration_and_ask_for_data_limit), 
+                exit_handler,
+                MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_duration_and_ask_for_data_limit),
                 CallbackQueryHandler(note.delete_note_from_prompt, pattern=r'^delete_note_')
             ],
             note.GET_DATA_LIMIT: [
-                exit_handler, 
-                MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_data_limit_and_ask_for_price)
+                exit_handler,
+                MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_data_limit_and_ask_next)
+            ],
+            note.GET_IP_LIMIT: [
+                exit_handler,
+                MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_ip_limit_and_ask_price)
             ],
             note.GET_PRICE: [
-                exit_handler, 
+                exit_handler,
                 MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_price_and_save_note)
             ],
-        }, 
+        },
         fallbacks=universal_admin_fallback,
         conversation_timeout=600,
     )

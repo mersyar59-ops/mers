@@ -14,6 +14,7 @@ from .broadcast import Broadcast
 from .financial_setting import FinancialSetting
 from .guide import Guide
 from .unlimited_plan import UnlimitedPlan
+from .unlimited_plan_category import UnlimitedPlanCategory, unlimited_plan_category_link
 from .volumetric_tier import VolumetricTier
 from .admin_daily_note import AdminDailyNote
 from .bot_setting import BotSetting
@@ -26,7 +27,8 @@ __all__ = [
     "Base", "User", "PanelCredential", "MarzbanTelegramLink",
     "UserNote", "BotManagedUser", "TemplateConfig", "NonRenewalUser",
     "PendingInvoice", "Broadcast", "FinancialSetting", "Guide",
-    "UnlimitedPlan", "VolumetricTier", "DurationTier", 
+    "UnlimitedPlan", "UnlimitedPlanCategory", "unlimited_plan_category_link",
+    "VolumetricTier", "DurationTier",
     "PresetCategory", "preset_plan_categories", "PresetPlan",
     "AdminDailyNote", "BotSetting", "Admin",
     "DiscountCode", "DiscountType", "UserAlert", "AlertType"

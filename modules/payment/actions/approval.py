@@ -256,8 +256,23 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
         )
         return
     
-    # ذخیره اطلاعات
-    await crud_user_note.create_or_update_user_note(marzban_username=marzban_username, duration=duration_days, price=price, data_limit_gb=data_limit_gb)
+    # Save note with plan info
+    note_kwargs = {
+        'marzban_username': marzban_username,
+        'duration': duration_days,
+        'price': price,
+        'data_limit_gb': data_limit_gb,
+    }
+    if plan_type == "unlimited":
+        note_kwargs['ip_limit'] = max_ips
+        # Find matching unlimited plan
+        from database.crud import unlimited_plan as crud_unlimited
+        all_plans = await crud_unlimited.get_all_unlimited_plans()
+        for p in all_plans:
+            if p.duration_days == duration_days and p.max_ips == max_ips:
+                note_kwargs['unlimited_plan_id'] = p.id
+                break
+    await crud_user_note.create_or_update_user_note(**note_kwargs)
     
     if not is_upgrade:
         LOGGER.info(f"Creating marzban link: username={marzban_username}, customer_id={customer_id}, panel_id={panel_id}")

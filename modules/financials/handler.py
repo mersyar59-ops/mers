@@ -6,6 +6,7 @@ from telegram.ext import (
     Application, CallbackQueryHandler, MessageHandler, 
     filters, ConversationHandler, CommandHandler
 )
+from telegram import Update
 from shared.translator import _
 from .actions.settings import (
     card_settings_conv,
@@ -16,9 +17,10 @@ from .actions.settings import (
     back_to_main_settings_menu
 )
 from .actions import (
-    unlimited_plans_admin, 
+    unlimited_plans_admin,
+    unlimited_categories_admin,
     volumetric_plans_admin,
-    duration_plans_admin,  # ✅ NEW
+    duration_plans_admin,
     preset_categories_admin,
     preset_plans_admin, 
     wallet_admin, 
@@ -175,9 +177,20 @@ def register(application: Application):
         CallbackQueryHandler(back_to_main_settings_menu, pattern=r'^back_to_main_settings$'),
         CallbackQueryHandler(show_plan_management_menu, pattern=r'^back_to_plan_management$'),
         CallbackQueryHandler(unlimited_plans_admin.manage_unlimited_plans_menu, pattern=r'^admin_manage_unlimited$'),
+        CallbackQueryHandler(unlimited_plans_admin.manage_unlimited_plans_menu, pattern=r'^manage_unlimited_plans$'),
         CallbackQueryHandler(unlimited_plans_admin.confirm_delete_plan, pattern=r'^unlimplan_delete_'),
         CallbackQueryHandler(unlimited_plans_admin.execute_delete_plan, pattern=r'^unlimplan_do_delete_'),
         CallbackQueryHandler(unlimited_plans_admin.toggle_plan_status, pattern=r'^unlimplan_toggle_'),
+        CallbackQueryHandler(unlimited_plans_admin.show_category_plans_admin, pattern=r'^unlimadmin_cat_'),
+                # Unlimited plan categories handlers
+        CallbackQueryHandler(unlimited_categories_admin.manage_categories_menu, pattern=r'^unlimcat_manage$'),
+        CallbackQueryHandler(unlimited_categories_admin.add_category_ask_name, pattern=r'^unlimcat_add_new$'),
+        CallbackQueryHandler(unlimited_categories_admin.delete_category_confirm, pattern=r'^unlimcat_delete_'),
+        CallbackQueryHandler(unlimited_categories_admin.execute_delete_category, pattern=r'^unlimcat_confirm_delete_'),
+        CallbackQueryHandler(unlimited_categories_admin.edit_category_ask_name, pattern=r'^unlimcat_edit_'),
+        CallbackQueryHandler(unlimited_categories_admin.show_category_plans, pattern=r'^unlimcat_plans_'),
+        CallbackQueryHandler(unlimited_categories_admin.link_plan_to_category, pattern=r'^unlimcat_link_'),
+        CallbackQueryHandler(unlimited_categories_admin.unlink_plan_from_category, pattern=r'^unlimcat_unlink_'),
         CallbackQueryHandler(volumetric_plans_admin.manage_volumetric_plans_menu, pattern=r'^admin_manage_volumetric$'),
         CallbackQueryHandler(volumetric_plans_admin.confirm_delete_tier, pattern=r'^vol_delete_tier_'),
         CallbackQueryHandler(volumetric_plans_admin.execute_delete_tier, pattern=r'^vol_do_delete_tier_'),
@@ -208,5 +221,16 @@ def register(application: Application):
         
         CallbackQueryHandler(show_coming_soon, pattern=r'^coming_soon$'),
     ]
+    # Unlimited category text handlers (for add/edit name)
+    async def handle_unlimcat_text(update: Update, context):
+        if context.user_data.get('unlimcat_adding'):
+            await unlimited_categories_admin.save_new_category(update, context)
+        elif context.user_data.get('unlimcat_editing'):
+            await unlimited_categories_admin.save_edit_category(update, context)
+
+    application.add_handler(MessageHandler(
+        filters.TEXT & ~filters.COMMAND & filters.Regex(r'^(?!.*(/|🔙|💰|📊|💎|⚙️|👤|📓))'),
+        handle_unlimcat_text
+    ), group=5)
     application.add_handlers(standalone_handlers)
     LOGGER.info("Financials settings module handlers registered successfully.")

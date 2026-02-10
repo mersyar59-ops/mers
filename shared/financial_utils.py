@@ -105,6 +105,12 @@ def _interpolate_volume(volume: int, plans: list) -> Optional[float]:
     # Sort by volume
     sorted_plans = sorted(plans, key=lambda p: p.volume_gb)
 
+    # Deduplicate: keep only one plan per volume_gb
+    seen = {}
+    for p in sorted_plans:
+        seen[p.volume_gb] = p
+    sorted_plans = sorted(seen.values(), key=lambda p: p.volume_gb)
+
     # Exact match
     for p in sorted_plans:
         if p.volume_gb == volume:
