@@ -41,15 +41,16 @@ async def add_data_to_user(api: PanelAPI, username: str, data_gb: int) -> Tuple[
     }
     return await api.modify_user(username, settings)
 
-async def renew_user_subscription(api: PanelAPI, username: str, days_to_add: int) -> Tuple[bool, str]:
-    """Renews a user's subscription (resets traffic AND adds days) using the API object."""
-    # 1. محاسبه تاریخ جدید
+async def renew_user_subscription(api: PanelAPI, username: str, days_to_add: int, data_limit_gb: int = None) -> Tuple[bool, str]:
+    """Renews a user's subscription (resets traffic AND adds days) using the API object.
+    If data_limit_gb is provided, also updates the data limit."""
+    # 1. Get current data
     current_data = await api.get_user_data(username)
     if not current_data:
         return False, f"User '{username}' not found."
-        
+
     now_ts = int(datetime.datetime.now().timestamp())
-    
+
     # تمدید = شروع دوره جدید از الان (روزهای قبلی ریست میشه)
     new_expire_date = datetime.datetime.now() + datetime.timedelta(days=days_to_add)
 
@@ -58,15 +59,22 @@ async def renew_user_subscription(api: PanelAPI, username: str, days_to_add: int
         "status": "active"
     }
 
+    # Update data limit if provided
+    if data_limit_gb is not None:
+        if data_limit_gb == 0:
+            settings["data_limit"] = 0  # Unlimited
+        else:
+            settings["data_limit"] = data_limit_gb * 1024 * 1024 * 1024  # GB to bytes
+
     success, msg = await api.modify_user(username, settings)
     if not success:
         return False, msg
 
     reset_success, reset_msg = await api.reset_user_traffic(username)
-    
+
     if not reset_success:
         return False, f"Date updated but Traffic Reset failed: {reset_msg}"
-        
+
     return True, "User renewed and traffic reset successfully."
 
 async def format_user_info_for_customer(api: PanelAPI, username: str) -> str:

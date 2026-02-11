@@ -418,14 +418,22 @@ async def _approve_renewal(context: ContextTypes.DEFAULT_TYPE, invoice: PendingI
         await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('financials_payment.error_user_panel_not_found')}")
         return
 
-    success, message = await marzban_helpers.renew_user_subscription(api, username, renewal_days)
+    data_limit_gb = plan_details.get('volume')
+    success, message = await marzban_helpers.renew_user_subscription(api, username, renewal_days, data_limit_gb=data_limit_gb)
     
     if not success:
         await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('marzban_modify_user.renew_error_modify', error=message)}")
         return
 
     await crud_invoice.update_invoice_status(invoice_id, 'approved')
-    
+
+    # Update user note with new plan details
+    await crud_user_note.create_or_update_user_note(
+        marzban_username=username,
+        duration=renewal_days,
+        data_limit_gb=data_limit_gb if data_limit_gb is not None else (note_data.subscription_data_limit_gb if note_data else 0),
+        price=price
+    )
     # ✅ ثبت استفاده از کد تخفیف
     await _use_discount_if_exists(plan_details)
     
