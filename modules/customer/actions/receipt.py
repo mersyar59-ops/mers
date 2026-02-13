@@ -247,6 +247,33 @@ async def handle_receipt_photo(update: Update, context: ContextTypes.DEFAULT_TYP
         except Exception as e:
             LOGGER.error(f"Failed to forward receipt for invoice #{invoice_id} to admin {admin_id}: {e}")
 
+    # --- Send receipt to support admin (creator of this user) ---
+    try:
+        from database.crud import bot_managed_user as crud_bot_managed_user
+        marzban_username = plan_details.get('username')
+        if marzban_username:
+            creator_admin_id = await crud_bot_managed_user.get_owner_of_user(marzban_username)
+            if creator_admin_id and creator_admin_id not in config.AUTHORIZED_USER_IDS:
+                try:
+                    sent_message = await context.bot.send_photo(
+                        chat_id=creator_admin_id,
+                        photo=photo_file_id,
+                        caption=caption,
+                        parse_mode=ParseMode.HTML,
+                        reply_markup=keyboard
+                    )
+                    admin_message_ids[creator_admin_id] = sent_message.message_id
+                    LOGGER.info(f"Receipt for invoice #{invoice_id} sent to support admin {creator_admin_id}.")
+                except Exception as e:
+                    LOGGER.error(f"Failed to forward receipt for invoice #{invoice_id} to support admin {creator_admin_id}: {e}")
+    except Exception as e:
+        LOGGER.error(f"Error checking support admin for invoice #{invoice_id}: {e}")
+    # --- End support admin notification ---
+
+    # --- Save admin_message_ids to invoice ---
+    await crud_invoice.save_admin_message_ids(invoice_id, admin_message_ids)
+    # --- End save ---
+
     bot_settings = await crud_bot_setting.load_bot_settings()
     if bot_settings.get('auto_confirm_invoices', False):
         LOGGER.info(f"Auto-confirm is ENABLED for invoice #{invoice_id}. Scheduling job.")
@@ -354,6 +381,25 @@ async def _auto_approve_callback(context: ContextTypes.DEFAULT_TYPE):
                 await context.bot.send_message(chat_id=admin_id, text=notification_text)
             except Exception as e:
                 LOGGER.error(f"Failed to send auto-approve notification to admin {admin_id}: {e}")
+
+        # --- Notify support admin (creator) on auto-approve ---
+        try:
+            from database.crud import bot_managed_user as crud_bot_managed_user
+            job_data = context.job.data
+            original_caption = job_data.get('original_caption', '')
+            inv = await crud_invoice.get_pending_invoice_by_id(invoice_id)
+            if inv:
+                marzban_username = inv.plan_details.get('username')
+                if marzban_username:
+                    creator_admin_id = await crud_bot_managed_user.get_owner_of_user(marzban_username)
+                    if creator_admin_id and creator_admin_id not in config.AUTHORIZED_USER_IDS:
+                        try:
+                            await context.bot.send_message(chat_id=creator_admin_id, text=notification_text)
+                        except Exception as e:
+                            LOGGER.error(f"Failed to send auto-approve notification to support admin {creator_admin_id}: {e}")
+        except Exception as e:
+            LOGGER.error(f"Error notifying support admin on auto-approve for invoice #{invoice_id}: {e}")
+        # --- End support admin auto-approve notification ---
 
         # 2. Send structured log to the log channel
         customer_display_name = customer.first_name if customer else 'Unknown'

@@ -22,6 +22,10 @@ def register(application: Application) -> None:
     application.add_handler(CallbackQueryHandler(actions.show_admin_management_menu, pattern="^admin_manage_list$"))
     application.add_handler(CallbackQueryHandler(actions.show_admin_detail, pattern="^admin_manage_detail_"))
     application.add_handler(CallbackQueryHandler(actions.delete_admin, pattern="^admin_manage_delete_"))
+    application.add_handler(CallbackQueryHandler(actions.show_admin_services, pattern="^admin_services_list_"))
+    application.add_handler(CallbackQueryHandler(actions.show_admin_services, pattern="^admin_services_page_"))
+
+
 
     add_admin_conv = ConversationHandler(
         entry_points=[
@@ -50,4 +54,23 @@ def register(application: Application) -> None:
         name="add_admin_conv_v3"
     )
 
+    # --- Commission Settings Conversation ---
+    commission_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(actions.prompt_commission_rate, pattern="^admin_set_commission_")
+        ],
+        states={
+            actions.EDITING_ADMIN_COMMISSION: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, actions.save_admin_commission)
+            ]
+        },
+        fallbacks=[
+            CommandHandler("cancel", actions.cancel_add_admin),
+        ],
+        conversation_timeout=120,
+        allow_reentry=True,
+        name="admin_commission_conv"
+    )
+
     application.add_handler(add_admin_conv)
+    application.add_handler(commission_conv)

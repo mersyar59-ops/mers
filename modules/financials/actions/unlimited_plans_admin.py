@@ -15,7 +15,7 @@ from .settings import show_plan_management_menu
 LOGGER = logging.getLogger(__name__)
 
 # ✅ اضافه شدن GET_DURATION
-GET_NAME, GET_PRICE, GET_IPS, GET_DURATION, GET_SORT_ORDER, CONFIRM_ADD = range(6)
+GET_NAME, GET_PRICE, GET_IPS, GET_DURATION, GET_SORT_ORDER, SELECT_CATEGORY, CONFIRM_ADD = range(7)
 
 
 async def manage_unlimited_plans_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -160,6 +160,8 @@ async def get_duration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 async def get_sort_order_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from shared.translator import _
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+
     try:
         sort_order = int(update.message.text.strip())
     except (ValueError, TypeError):
@@ -167,16 +169,51 @@ async def get_sort_order_and_confirm(update: Update, context: ContextTypes.DEFAU
         return GET_SORT_ORDER
 
     context.user_data['new_unlimited_plan']['sort_order'] = sort_order
-    plan_data = context.user_data['new_unlimited_plan']
 
-    text = _("financials_unlimited.confirm_prompt_title")
-    text += _("financials_unlimited.confirm_name", name=plan_data['plan_name'])
-    text += _("financials_unlimited.confirm_price", price=f"{plan_data['price']:,}")
-    text += _("financials_unlimited.confirm_ips", ips=plan_data['max_ips'])
-    text += _("financials_unlimited.confirm_duration", duration=plan_data['duration_days'])  # ✅ جدید
-    text += _("financials_unlimited.confirm_sort_order", sort_order=plan_data['sort_order'])
-    text += _("financials_unlimited.confirm_prompt_question")
-    
+    # Show category selection
+    categories = await crud_unlim_cat.get_all_categories()
+
+    if not categories:
+        # No categories, skip to confirm
+        context.user_data['new_unlimited_plan']['category_id'] = None
+        return await _show_confirm(update, context)
+
+    keyboard_rows = []
+    for cat in categories:
+        keyboard_rows.append([
+            InlineKeyboardButton(f"{cat.icon} {cat.name}", callback_data=f"unlimplan_setcat_{cat.id}")
+        ])
+    keyboard_rows.append([InlineKeyboardButton("⏭ بدون دسته", callback_data="unlimplan_setcat_none")])
+
+    await update.message.reply_text(
+        "📁 لطفاً دسته‌ای که پلن در آن قرار بگیرد را انتخاب کنید:",
+        reply_markup=InlineKeyboardMarkup(keyboard_rows)
+    )
+    return SELECT_CATEGORY
+
+
+async def select_category_and_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Select category for new plan."""
+    query = update.callback_query
+    await query.answer()
+
+    cat_data = query.data.replace("unlimplan_setcat_", "")
+
+    if cat_data == "none":
+        context.user_data['new_unlimited_plan']['category_id'] = None
+    else:
+        context.user_data['new_unlimited_plan']['category_id'] = int(cat_data)
+
+    return await _show_confirm_query(query, context)
+
+
+async def _show_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show confirm message from message update."""
+    from shared.translator import _
+
+    plan_data = context.user_data['new_unlimited_plan']
+    text = _build_confirm_text(plan_data)
+
     keyboard = [[
         InlineKeyboardButton(_("financials_unlimited.button_confirm_save"), callback_data="unlimplan_confirm_add"),
         InlineKeyboardButton(_("financials_unlimited.button_cancel_add"), callback_data="unlimplan_cancel_add")
@@ -185,8 +222,39 @@ async def get_sort_order_and_confirm(update: Update, context: ContextTypes.DEFAU
     return CONFIRM_ADD
 
 
+async def _show_confirm_query(query, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Show confirm message from callback query."""
+    from shared.translator import _
+
+    plan_data = context.user_data['new_unlimited_plan']
+    text = _build_confirm_text(plan_data)
+
+    keyboard = [[
+        InlineKeyboardButton(_("financials_unlimited.button_confirm_save"), callback_data="unlimplan_confirm_add"),
+        InlineKeyboardButton(_("financials_unlimited.button_cancel_add"), callback_data="unlimplan_cancel_add")
+    ]]
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    return CONFIRM_ADD
+
+
+def _build_confirm_text(plan_data: dict) -> str:
+    from shared.translator import _
+
+    text = _("financials_unlimited.confirm_prompt_title")
+    text += _("financials_unlimited.confirm_name", name=plan_data['plan_name'])
+    text += _("financials_unlimited.confirm_price", price=f"{plan_data['price']:,}")
+    text += _("financials_unlimited.confirm_ips", ips=plan_data['max_ips'])
+    text += _("financials_unlimited.confirm_duration", duration=plan_data['duration_days'])
+    text += _("financials_unlimited.confirm_sort_order", sort_order=plan_data['sort_order'])
+    if plan_data.get('category_id'):
+        text += f"\n▫️ دسته: شماره {plan_data['category_id']}"
+    text += _("financials_unlimited.confirm_prompt_question")
+    return text
+
 async def save_new_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from shared.translator import _
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+
     query = update.callback_query
     await query.answer(_("financials_unlimited.saving"))
     plan_data = context.user_data.pop('new_unlimited_plan', {})
@@ -194,7 +262,14 @@ async def save_new_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         await query.edit_message_text(_("financials_unlimited.error_plan_info_lost"))
         return ConversationHandler.END
 
-    await crud_unlimited_plan.add_unlimited_plan(plan_data)
+    category_id = plan_data.pop('category_id', None)
+
+    new_plan = await crud_unlimited_plan.add_unlimited_plan(plan_data)
+
+    # Link to category
+    if category_id and new_plan:
+        await crud_unlim_cat.add_plan_to_category(new_plan.id, category_id)
+
     await query.edit_message_text(_("financials_unlimited.add_success"))
     await manage_unlimited_plans_menu(update, context)
     return ConversationHandler.END
@@ -266,8 +341,9 @@ add_unlimited_plan_conv = ConversationHandler(
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_name)],
         GET_PRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_price)],
         GET_IPS: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_max_ips)],
-        GET_DURATION: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_duration)],  # ✅ جدید
+        GET_DURATION: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_duration)],
         GET_SORT_ORDER: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_sort_order_and_confirm)],
+        SELECT_CATEGORY: [CallbackQueryHandler(select_category_and_confirm, pattern=r'^unlimplan_setcat_')],
         CONFIRM_ADD: [
             CallbackQueryHandler(save_new_plan, pattern='^unlimplan_confirm_add$'),
             CallbackQueryHandler(cancel_add_plan, pattern='^unlimplan_cancel_add$')

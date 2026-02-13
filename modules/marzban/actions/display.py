@@ -421,6 +421,18 @@ async def show_user_details_panel(
     from shared.translator import translator
 
     panel_id = context.user_data.get('selected_panel_id')
+    # --- Ownership check for support admins ---
+    caller_id = context._user_id
+    if caller_id not in config.AUTHORIZED_USER_IDS:
+        from database.crud import bot_managed_user as crud_bot_managed_user
+        my_managed = await crud_bot_managed_user.get_users_created_by(caller_id)
+        if username not in my_managed:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text=_("support_panel.access_denied")
+            )
+            return
+    # --- End ownership check ---
     if not panel_id:
         await context.bot.send_message(
             chat_id=chat_id,

@@ -157,6 +157,12 @@ async def get_customer_main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
             [KeyboardButton(_("keyboards.customer_main_menu.support"))]
         )
 
+    # Add support panel button for support admins
+    if await is_support_admin(user_id):
+        keyboard_layout.append(
+            [KeyboardButton(_("keyboards.customer_main_menu.support_panel"))]
+        )
+
     return ReplyKeyboardMarkup(keyboard_layout, resize_keyboard=True)
 
 

@@ -53,7 +53,6 @@ async def show_financial_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
     keyboard_rows.append([
         InlineKeyboardButton(_("financials_settings.button_discount_codes"), callback_data="show_discount_menu")
     ])
-
     keyboard_rows.append(
         [InlineKeyboardButton(_("financials_settings.button_back_to_settings"), callback_data="back_to_main_settings")]
     )
@@ -287,5 +286,65 @@ async def back_to_main_settings_menu(update: Update, context: ContextTypes.DEFAU
         text=_("financials_settings.back_to_main_settings_text"),
         reply_markup=get_settings_and_tools_keyboard()
     )
+
+# --- Commission Settings ---
+EDITING_COMMISSION = 10
+
+async def show_commission_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.translator import _
+    query = update.callback_query
+    await query.answer()
+
+    settings = await crud_financial.load_financial_settings()
+    current_rate = settings.commission_rate if settings and settings.commission_rate is not None else 20
+
+    text = _("financials_settings.commission_current", rate=current_rate)
+
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_("financials_settings.button_back_to_payment_methods"), callback_data="back_to_financial_settings")]
+    ])
+
+    await query.edit_message_text(text=text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+    return EDITING_COMMISSION
+
+
+async def save_commission_rate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from shared.translator import _
+    text = update.message.text.strip()
+
+    try:
+        rate = int(text)
+        if rate < 0 or rate > 100:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text(
+            _("financials_settings.commission_invalid"),
+            parse_mode=ParseMode.HTML
+        )
+        return EDITING_COMMISSION
+
+    await crud_financial.save_financial_settings({'commission_rate': rate})
+
+    await update.message.reply_text(
+        _("financials_settings.commission_updated", rate=rate),
+        parse_mode=ParseMode.HTML
+    )
+
+    await show_financial_menu(update, context)
+    return ConversationHandler.END
+
+
+commission_settings_conv = ConversationHandler(
+    entry_points=[CallbackQueryHandler(show_commission_settings, pattern=r'^admin_commission_settings$')],
+    states={
+        EDITING_COMMISSION: [
+            CallbackQueryHandler(show_financial_menu, pattern=r'^back_to_financial_settings$'),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, save_commission_rate)
+        ],
+    },
+    fallbacks=[CommandHandler('cancel', back_to_main_settings_menu)],
+    conversation_timeout=300,
+    block=False
+)
 
 # --- END OF FILE modules/financials/actions/settings.py ---

@@ -11,6 +11,7 @@ from shared.translator import _
 from .actions.settings import (
     card_settings_conv,
     plan_name_settings_conv,
+    commission_settings_conv,
     show_financial_menu,
     show_payment_methods_menu,
     show_plan_management_menu,
@@ -55,6 +56,7 @@ def register(application: Application):
     # --- Attaching fallbacks to imported ConversationHandlers ---
     card_settings_conv.fallbacks.extend(cancel_fallback)
     plan_name_settings_conv.fallbacks.extend(cancel_fallback)
+    commission_settings_conv.fallbacks.extend(cancel_fallback)
     unlimited_plans_admin.add_unlimited_plan_conv.fallbacks.extend(cancel_fallback)
 
     volumetric_plans_admin.add_tier_conv.fallbacks.extend(cancel_fallback)
@@ -144,6 +146,7 @@ def register(application: Application):
     # --- Register ALL Conversation Handlers ---
     application.add_handler(card_settings_conv)
     application.add_handler(plan_name_settings_conv)
+    application.add_handler(commission_settings_conv)
     application.add_handler(unlimited_plans_admin.add_unlimited_plan_conv)
 
     application.add_handler(volumetric_plans_admin.add_tier_conv)

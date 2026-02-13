@@ -286,7 +286,11 @@ async def add_user_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return ConversationHandler.END
         
     prompt_text = translator.get("marzban.marzban_add_user.step1_ask_username")
-    await update.message.reply_text(prompt_text, reply_markup=ReplyKeyboardRemove())
+    await update.message.reply_text(
+        prompt_text,
+        reply_markup=get_back_to_main_menu_keyboard(),
+        parse_mode=ParseMode.MARKDOWN
+    )
     
     return GET_USERNAME
 
@@ -325,7 +329,13 @@ async def select_panel_for_creation(update: Update, context: ContextTypes.DEFAUL
     
     prompt_text = translator.get("marzban.marzban_add_user.step1_ask_username_for_customer") if 'customer_user_id' in context.user_data else translator.get("marzban.marzban_add_user.step1_ask_username")
         
-    await query.edit_message_text(prompt_text)
+    await query.message.delete()
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=prompt_text,
+        reply_markup=get_back_to_main_menu_keyboard(),
+        parse_mode=ParseMode.MARKDOWN
+    )
     
     return GET_USERNAME
 
@@ -358,15 +368,33 @@ async def add_user_get_username(update: Update, context: ContextTypes.DEFAULT_TY
         return ConversationHandler.END
     
     context.user_data['new_user']['username'] = username
-    await update.message.reply_text(translator.get("marzban.marzban_add_user.step2_ask_datalimit"))
+    await update.message.reply_text(
+        translator.get("marzban.marzban_add_user.step2_ask_datalimit"),
+        reply_markup=get_back_to_main_menu_keyboard(),
+        parse_mode=ParseMode.MARKDOWN
+    )
     return GET_DATALIMIT
 
 async def add_user_get_datalimit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         data_gb = int(update.message.text)
         if data_gb < 0: raise ValueError
+
+        # Support admin: volume must be between 10-120 GB
+        if update.effective_user.id not in config.AUTHORIZED_USER_IDS:
+            if data_gb < 10 or data_gb > 120:
+                await update.message.reply_text(
+                    _("marzban.marzban_add_user.support_admin_volume_limit"),
+                    reply_markup=get_back_to_main_menu_keyboard()
+                )
+                return GET_DATALIMIT
+
         context.user_data['new_user']['data_limit_gb'] = data_gb
-        await update.message.reply_text(_("marzban.marzban_add_user.step3_ask_expire"))
+        await update.message.reply_text(
+            _("marzban.marzban_add_user.step3_ask_expire"),
+            reply_markup=get_back_to_main_menu_keyboard(),
+            parse_mode=ParseMode.MARKDOWN
+        )
         return GET_EXPIRE
     except (ValueError, TypeError):
         await update.message.reply_text(_("marzban.marzban_add_user.invalid_number"))
@@ -376,6 +404,13 @@ async def add_user_get_expire(update: Update, context: ContextTypes.DEFAULT_TYPE
     try:
         expire_days = int(update.message.text)
         if expire_days < 0: raise ValueError
+
+        # Support admin: duration must be between 15-90 days
+        if update.effective_user.id not in config.AUTHORIZED_USER_IDS:
+            if expire_days < 15 or expire_days > 90:
+                await update.message.reply_text(_("marzban.marzban_add_user.support_admin_duration_limit"))
+                return GET_EXPIRE
+
         context.user_data['new_user']['expire_days'] = expire_days
         user_info = context.user_data['new_user']
         
@@ -383,6 +418,48 @@ async def add_user_get_expire(update: Update, context: ContextTypes.DEFAULT_TYPE
         summary += _("marzban.marzban_add_user.confirm_username", username=f"`{user_info['username']}`") + "\n"
         summary += _("marzban.marzban_add_user.confirm_datalimit", datalimit=f"`{user_info['data_limit_gb'] or 'نامحدود'}`") + "\n"
         summary += _("marzban.marzban_add_user.confirm_expire", duration=f"`{expire_days or 'نامحدود'}`")
+
+        # Show financial details for support admin
+        if update.effective_user.id not in config.AUTHORIZED_USER_IDS:
+            from shared.financial_utils import calculate_custom_price
+            from database.crud import admin as crud_admin_data
+
+            try:
+                service_price = await calculate_custom_price(
+                    volume=user_info['data_limit_gb'],
+                    duration=expire_days
+                )
+                admin_data = await crud_admin_data.get_admin_by_user_id(update.effective_user.id)
+                commission_rate = admin_data.commission_rate if admin_data and admin_data.commission_rate is not None else 20
+                commission_amount = int(service_price * commission_rate / 100)
+                deduct_amount = service_price - commission_amount
+
+                wallet_balance = 0
+                user_data = await crud_user.get_user_by_id(update.effective_user.id)
+                if user_data:
+                    wallet_balance = int(user_data.wallet_balance or 0)
+
+                remaining = wallet_balance - deduct_amount
+
+                summary += "\n━━━━━━━━━━━━━━━━━━━━\n"
+                summary += f"💰 قیمت سرویس: `{service_price:,}` تومان\n"
+                summary += f"📊 کمیسیون ({commission_rate}%): `{commission_amount:,}` تومان\n"
+                summary += f"💳 مبلغ قابل کسر: `{deduct_amount:,}` تومان\n"
+                summary += f"💰 موجودی فعلی: `{wallet_balance:,}` تومان\n"
+                summary += f"💰 موجودی پس از کسر: `{remaining:,}` تومان"
+
+                if remaining < 0:
+                    summary += "\n\n⚠️ *موجودی کیف پول شما کافی نیست!*"
+                    summary += "\n*لطفاً ابتدا کیف پول خود را شارژ کنید.*"
+
+                    keyboard = InlineKeyboardMarkup([
+                        [InlineKeyboardButton("❌ بازگشت", callback_data="cancel_add_user")]
+                    ])
+                    await update.message.reply_text(summary, reply_markup=keyboard, parse_mode=ParseMode.MARKDOWN)
+                    return CONFIRM_CREATION
+
+            except Exception as e:
+                LOGGER.warning(f"Could not calculate price for confirmation: {e}")
 
         keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton(_("marzban.marzban_add_user.button_confirm_create"), callback_data="confirm_add_user")],
@@ -422,9 +499,41 @@ async def add_user_create(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     
     if new_user_data:
         marzban_username = new_user_data['username']
+        # Calculate price and deduct from support admin wallet
+        service_price = 0
+        if admin_user.id not in config.AUTHORIZED_USER_IDS:
+            from shared.financial_utils import calculate_custom_price
+            from database.crud import admin as crud_admin_data
+            from decimal import Decimal
+
+            try:
+                service_price = await calculate_custom_price(
+                    volume=user_info['data_limit_gb'],
+                    duration=user_info['expire_days']
+                )
+
+                # Apply commission discount
+                admin_data = await crud_admin_data.get_admin_by_user_id(admin_user.id)
+                commission_rate = admin_data.commission_rate if admin_data and admin_data.commission_rate is not None else 20
+                deduct_amount = int(service_price * (100 - commission_rate) / 100)
+
+                # Check wallet balance
+                new_balance = await crud_user.decrease_wallet_balance(admin_user.id, Decimal(deduct_amount))
+                if new_balance is None:
+                    await query.edit_message_text("❌ موجودی کیف پول شما کافی نیست. لطفاً ابتدا شارژ کنید.")
+                    context.user_data.clear()
+                    return ConversationHandler.END
+
+            except Exception as e:
+                LOGGER.warning(f"Could not calculate/deduct price: {e}")
+                service_price = 0
+
         await crud_bot_managed_user.add_to_managed_list(
             marzban_username=marzban_username,
-            created_by_admin_id=admin_user.id
+            created_by_admin_id=admin_user.id,
+            volume_gb=user_info['data_limit_gb'],
+            duration_days=user_info['expire_days'],
+            price=service_price
         )
 
         customer_id = context.user_data.get('customer_user_id') 
@@ -450,6 +559,41 @@ async def add_user_create(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         
         log_message = translator.get("marzban.marzban_add_user.log_new_user_created", username=marzban_username, datalimit=user_info['data_limit_gb'], duration=user_info['expire_days'], admin_mention=admin_user.full_name)
         await send_log(context.bot, log_message)
+
+        # --- Notify super admin about support admin's creation ---
+        if admin_user.id not in config.AUTHORIZED_USER_IDS and service_price > 0:
+            try:
+                from database.crud import admin as crud_admin_info
+                admin_info = await crud_admin_info.get_admin_by_user_id(admin_user.id)
+                admin_name = admin_info.first_name or admin_info.username or str(admin_user.id)
+                c_rate = admin_info.commission_rate if admin_info and admin_info.commission_rate is not None else 20
+                commission_amt = int(service_price * c_rate / 100)
+                deducted = service_price - commission_amt
+
+                notify_text = (
+                    f"🛡️ <b>ساخت سرویس توسط ادمین پشتیبانی</b>\n\n"
+                    f"👤 <b>ادمین:</b> {admin_name}\n"
+                    f"📦 <b>سرویس:</b> <code>{marzban_username}</code>\n"
+                    f"📊 <b>حجم:</b> {user_info['data_limit_gb']} GB\n"
+                    f"⏱ <b>مدت:</b> {user_info['expire_days']} روز\n"
+                    f"━━━━━━━━━━━━━━━━━━━━\n"
+                    f"💰 <b>قیمت:</b> {service_price:,} تومان\n"
+                    f"📊 <b>کمیسیون ({c_rate}%):</b> {commission_amt:,} تومان\n"
+                    f"💳 <b>کسر از کیف پول:</b> {deducted:,} تومان"
+                )
+
+                for super_admin_id in config.AUTHORIZED_USER_IDS:
+                    try:
+                        await context.bot.send_message(
+                            chat_id=super_admin_id,
+                            text=notify_text,
+                            parse_mode=ParseMode.HTML
+                        )
+                    except Exception:
+                        pass
+            except Exception as e:
+                LOGGER.warning(f"Failed to notify super admin about support admin creation: {e}")
+        # --- End notify ---
 
         # ✨ SMART FIX 1: ONLY send message to customer if customer_id exists AND is valid
         if customer_id and customer_id != 0:
@@ -477,6 +621,20 @@ async def add_user_create(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     await context.bot.send_message(chat_id=admin_user.id, text=translator.get("marzban.marzban_add_user.error_sending_to_customer", url=subscription_url))
         
         # --- END OF FIX 1 ---
+
+        # --- Send copy link for support admin (when no customer_id) ---
+        if not customer_id or customer_id == 0:
+            bot_info = await context.bot.get_me()
+            link_message = translator.get("marzban.linking.copy_link",
+                bot_username=bot_info.username,
+                username=marzban_username
+            )
+            await context.bot.send_message(
+                chat_id=admin_user.id,
+                text=link_message,
+                parse_mode=ParseMode.HTML
+            )
+        # --- End copy link ---
 
         if admin_user.id in config.AUTHORIZED_USER_IDS:
             list_type = 'all'      

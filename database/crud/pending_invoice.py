@@ -94,4 +94,20 @@ async def update_invoice_price(invoice_id: int, new_price: float, plan_details: 
         except Exception as e:
             LOGGER.error(f"Error updating invoice price: {e}")
             return False
+
+async def save_admin_message_ids(invoice_id: int, admin_message_ids: dict) -> bool:
+    """Saves the admin message IDs for a pending invoice."""
+    async with get_session() as session:
+        try:
+            invoice = await session.get(PendingInvoice, invoice_id)
+            if invoice:
+                invoice.admin_message_ids = admin_message_ids
+                await session.commit()
+                return True
+            return False
+        except Exception as e:
+            await session.rollback()
+            LOGGER.error(f"Failed to save admin_message_ids for invoice {invoice_id}: {e}", exc_info=True)
+            return False
+
 # --- END OF FILE database/crud/pending_invoice.py ---

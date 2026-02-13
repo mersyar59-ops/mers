@@ -69,7 +69,7 @@ async def _build_customer_profile_card(user_id: int) -> str:
 
         # طراحی یک خط زیبا با جداکننده
         summary_line = f"💰 موجودی: {wallet_str}  |  📦 سرویس‌ها: {service_count} عدد"
-        separator = "—" * 30 # یک خط تزیینی برای زیبایی بیشتر
+        separator = "—" * 20 # یک خط تزیینی برای زیبایی بیشتر
 
         return f"{summary_line}\n{separator}\n\n"
     except Exception as e:
@@ -95,8 +95,8 @@ async def send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         # Check if user is admin
         is_admin_user = await is_admin(user.id)
         
-        if is_admin_user:
-            # پیام خوش‌آمدگویی ادمین
+        if is_admin_user and user.id in config.AUTHORIZED_USER_IDS:
+            # پیام خوش‌آمدگویی فقط برای سوپر ادمین
             message_text = _("general.admin_welcome", first_name=html.escape(user.first_name))
         else:
             # Check for custom start text
@@ -241,14 +241,26 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         if all_panels: panel_id_to_link = all_panels[0].id
                     
                     if panel_id_to_link:
+                        # Check if already linked to another user
+                        existing_owner = await crud_marzban_link.get_telegram_id_by_marzban_username(marzban_username_normalized)
+                        if existing_owner and existing_owner != user.id:
+                            await update.message.reply_text(_("marzban.linking.already_linked"))
+                            context.args.clear()
+                            return
+
                         success = await crud_marzban_link.create_or_update_link(marzban_username_normalized, user.id, panel_id_to_link)
                         if success:
                             safe_username = html.escape(marzban_username_raw)
-                            await update.message.reply_text(_("marzban.linking.link_successful", username=safe_username), parse_mode=ParseMode.HTML)
+                            await update.message.reply_text(
+                                _("marzban.linking.link_successful", username=safe_username),
+                                parse_mode=ParseMode.HTML,
+                                reply_markup=await get_customer_main_menu_keyboard(user.id)
+                            )
                             await notify_admins_on_link(context, user, marzban_username_raw)
                         else:
                             await update.message.reply_text(_("marzban.linking.link_error"))
                 context.args.clear()
+                return
 
             elif arg.startswith("details_"):
                 from modules.marzban.actions import display
@@ -290,6 +302,14 @@ async def end_conv_and_reroute(update: Update, context: ContextTypes.DEFAULT_TYP
     text = update.message.text
     LOGGER.info(f"--- Reroute triggered by: '{text}' ---")
 
+    # Delete wallet inline panel if exists
+    wallet_msg = context.user_data.pop('wallet_panel_message', None)
+    if wallet_msg:
+        try:
+            await wallet_msg.delete()
+        except Exception:
+            pass
+
     shop_button_text = _("keyboards.customer_main_menu.shop")
     services_button_text = _("keyboards.customer_main_menu.my_services")
     guide_button_text = _("keyboards.customer_main_menu.connection_guide")
@@ -302,23 +322,6 @@ async def end_conv_and_reroute(update: Update, context: ContextTypes.DEFAULT_TYP
     # برای shop و guide که conversation ندارن
     if text == shop_button_text:
         await panel.show_customer_panel(update, context)
-        return ConversationHandler.END
-        
-    elif text == guide_button_text:
-        await guide.show_guides_to_customer(update, context)
-        return ConversationHandler.END
-        
-    # برای سرویس‌های من که conversation داره
-    elif text == services_button_text:
-        # پاک کردن state قبلی برای جلوگیری از تداخل
-        context.user_data.pop('services_list', None)
-        context.user_data.pop('service_username', None)
-        
-        result = await service.handle_my_service(update, context)
-        return result
-        
-    else:
-        await start(update, context)
         return ConversationHandler.END
 
 

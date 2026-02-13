@@ -46,9 +46,10 @@ async def start_linking_process(update: Update, context: ContextTypes.DEFAULT_TY
     await query.message.delete()
     
     # Show prompt + big back keyboard
+    bot_info = await context.bot.get_me()
     await context.bot.send_message(
         chat_id=query.message.chat_id,
-        text=_("marzban.linking.prompt_connect_customer", username=username),
+        text=_("marzban.linking.prompt_connect_customer", username=username, bot_username=bot_info.username),
         reply_markup=get_back_to_main_menu_keyboard(),
         parse_mode=ParseMode.MARKDOWN
     )

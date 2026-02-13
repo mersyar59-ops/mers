@@ -416,13 +416,10 @@ def register(app: Application):
     # هندلر عمومی ارسال رسید - برای کاربرایی که خارج از conversation هستن
     app.add_handler(CallbackQueryHandler(custom_purchase_actions.generate_invoice, pattern=r'^send_receipt_now$'), group=2)
 
-    if config.SUPPORT_USERNAME:
-        from modules.customer_chat.actions import show_support_contact
-        app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.support"))}$'), show_support_contact), group=1)
-        app.add_handler(CallbackQueryHandler(guide.send_guide_content_to_customer, pattern=r'^customer_show_guide_'), group=1)
-        app.add_handler(CallbackQueryHandler(guide.show_guides_to_customer, pattern=r'^customer_back_to_guides$'), group=1)
-        app.add_handler(CallbackQueryHandler(guide.close_guide_menu, pattern=r'^close_guide_menu$'), group=1)
-        app.add_handler(
-            CallbackQueryHandler(service.back_to_main_menu_customer, pattern=r'^customer_back_to_main_menu$'),
-            group=1
-        )
+    app.add_handler(CallbackQueryHandler(guide.send_guide_content_to_customer, pattern=r'^customer_show_guide_'), group=1)
+    app.add_handler(CallbackQueryHandler(guide.show_guides_to_customer, pattern=r'^customer_back_to_guides$'), group=1)
+    app.add_handler(CallbackQueryHandler(guide.close_guide_menu, pattern=r'^close_guide_menu$'), group=1)
+    app.add_handler(
+        CallbackQueryHandler(service.back_to_main_menu_customer, pattern=r'^customer_back_to_main_menu$'),
+        group=1
+    )

@@ -14,6 +14,7 @@ class FinancialSetting(Base):
     price_per_gb: Mapped[int] = mapped_column(Integer, nullable=True)
     price_per_day: Mapped[int] = mapped_column(Integer, nullable=True)
     base_daily_price: Mapped[int] = mapped_column(Integer, nullable=True, default=1000)
+    commission_rate: Mapped[int] = mapped_column(Integer, nullable=True, default=20)
 
     def __repr__(self) -> str:
         return f"<FinancialSetting(id={self.id})>"

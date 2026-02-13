@@ -118,13 +118,35 @@ class AutoRenewTask(BaseJob):
 
         # دریافت اطلاعات پلن از user_note
         note = await crud_user_note.get_user_note(username)
-        if not note or not note.subscription_price or not note.subscription_duration:
+        if not note or not note.subscription_duration:
             self.logger.warning(f"No plan info for {username}")
             return 'no_plan_info'
 
-        price = note.subscription_price
         duration = note.subscription_duration
         data_limit_gb = note.subscription_data_limit_gb or 0
+
+        # محاسبه قیمت از پلن‌های فعلی
+        from shared.financial_utils import calculate_custom_price
+        from shared.invoice_utils import round_price
+
+        if data_limit_gb == 0:
+            # پلن نامحدود
+            if note.unlimited_plan_id:
+                from database.crud import unlimited_plan as crud_unlimited
+                uplan = await crud_unlimited.get_unlimited_plan_by_id(note.unlimited_plan_id)
+                price = round_price(uplan.price) if uplan else note.subscription_price
+            else:
+                price = note.subscription_price or 0
+        else:
+            # پلن حجمی - محاسبه از پلن‌های آماده
+            price = round_price(await calculate_custom_price(data_limit_gb, duration))
+
+        if not price or price <= 0:
+            price = note.subscription_price or 0
+
+        if price <= 0:
+            self.logger.warning(f"No valid price for {username}")
+            return 'no_plan_info'
 
         # چک کردن کیف پول
         wallet_balance = await crud_user.get_user_wallet_balance(telegram_id) or 0

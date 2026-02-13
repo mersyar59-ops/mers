@@ -11,7 +11,7 @@ from shared.translator import translator
 from . import actions
 from .actions import (
     WAITING_FOR_MESSAGE, WAITING_FOR_REPLY,
-    show_support_contact, prompt_customer_message, receive_customer_message,
+    show_support_contact, receive_customer_message,
     start_admin_reply, send_admin_reply,
     start_customer_reply, send_customer_reply_to_admin, cancel_chat,
     close_conversation
@@ -19,18 +19,19 @@ from .actions import (
 
 LOGGER = logging.getLogger(__name__)
 
+WAITING_FOR_CUSTOMER_REPLY = 102
+
 
 def register(application: Application) -> None:
-    send_message_btn = translator.get("customer_chat.btn_send_message")
+    support_btn = translator.get("keyboards.customer_main_menu.support")
     back_btn = translator.get("keyboards.general.back_to_main_menu")
 
     # -------------------------------------------------------------------------
-    # 📨 CUSTOMER CHAT CONVERSATION
+    # 📨 CUSTOMER → ADMIN (دکمه پشتیبانی از منو)
     # -------------------------------------------------------------------------
     customer_chat_conv = ConversationHandler(
         entry_points=[
-            MessageHandler(filters.Regex(f"^{re.escape(send_message_btn)}$"), prompt_customer_message),
-            CallbackQueryHandler(start_customer_reply, pattern="^customer_reply_")
+            MessageHandler(filters.Regex(f"^{re.escape(support_btn)}$"), show_support_contact),
         ],
         states={
             WAITING_FOR_MESSAGE: [
@@ -48,7 +49,29 @@ def register(application: Application) -> None:
     )
 
     # -------------------------------------------------------------------------
-    # 📝 ADMIN REPLY CONVERSATION
+    # 🔁 CUSTOMER REPLY (دکمه پاسخ inline)
+    # -------------------------------------------------------------------------
+    customer_reply_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(start_customer_reply, pattern="^customer_reply_")
+        ],
+        states={
+            WAITING_FOR_MESSAGE: [
+                MessageHandler(filters.Regex(f"^{re.escape(back_btn)}$"), cancel_chat),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, send_customer_reply_to_admin)
+            ]
+        },
+        fallbacks=[
+            CommandHandler("cancel", cancel_chat),
+            MessageHandler(filters.Regex(f"^{re.escape(back_btn)}$"), cancel_chat)
+        ],
+        conversation_timeout=300,
+        per_user=True,
+        per_chat=True
+    )
+
+    # -------------------------------------------------------------------------
+    # 📝 ADMIN REPLY (دکمه پاسخ ادمین)
     # -------------------------------------------------------------------------
     admin_reply_conv = ConversationHandler(
         entry_points=[
@@ -68,16 +91,17 @@ def register(application: Application) -> None:
     )
 
     # -------------------------------------------------------------------------
-    # 🔚 CLOSE CONVERSATION HANDLER
+    # 🔚 CLOSE CONVERSATION
     # -------------------------------------------------------------------------
     application.add_handler(
         CallbackQueryHandler(close_conversation, pattern="^support_close_")
     )
 
     # -------------------------------------------------------------------------
-    # REGISTER ALL HANDLERS
+    # REGISTER ALL
     # -------------------------------------------------------------------------
     application.add_handler(customer_chat_conv)
+    application.add_handler(customer_reply_conv)
     application.add_handler(admin_reply_conv)
 
     LOGGER.info("Customer Chat handlers registered.")

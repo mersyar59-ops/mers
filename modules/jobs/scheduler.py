@@ -80,6 +80,13 @@ class JobScheduler:
             next_run_time=datetime.datetime.now() + datetime.timedelta(minutes=2)
         )
         LOGGER.info("Cleanup Test: every 5 minutes")
+                # Cleanup old bot_managed_users - monthly
+        self.scheduler.add_job(
+            self._run_cleanup_managed_users, trigger='cron',
+            day=1, hour=3, minute=0,
+            id='cleanup_managed_users', replace_existing=True
+        )
+        LOGGER.info("Cleanup Managed Users: monthly on 1st at 03:00")
 
         # Auto Delete - همراه با Daily Report
         if self.config.auto_delete.enabled:
@@ -123,6 +130,15 @@ class JobScheduler:
             await task.execute()
         except Exception as e:
             LOGGER.error(f"Auto Renew failed: {e}")
+
+    async def _run_cleanup_managed_users(self):
+        try:
+            from database.crud import bot_managed_user as crud_bot_managed_user
+            count = await crud_bot_managed_user.cleanup_old_records(days=30)
+            LOGGER.info(f"Cleanup Managed Users completed: {count} records removed.")
+        except Exception as e:
+            LOGGER.error(f"Cleanup Managed Users failed: {e}")
+            
     async def reschedule_daily_jobs(self, new_time: datetime.time):
         """تغییر زمان اجرای Daily Report و Auto Renew"""
         try:

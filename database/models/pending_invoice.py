@@ -32,6 +32,7 @@ class PendingInvoice(Base):
     # --- --------------------- ---
 
     status: Mapped[str] = mapped_column(String(20), nullable=False, default='pending')
+    admin_message_ids: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, nullable=False, server_default=func.now()
     )

@@ -18,20 +18,16 @@ WAITING_FOR_REPLY = 101
 
 
 async def show_support_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Shows the support contact options to customer."""
+    """Directly prompts customer to write their message with back button."""
     keyboard = ReplyKeyboardMarkup(
-        [
-            [KeyboardButton(_("customer_chat.btn_send_message"))],
-            [KeyboardButton(_("keyboards.general.back_to_main_menu"))]
-        ],
+        [[KeyboardButton(_("keyboards.general.back_to_main_menu"))]],
         resize_keyboard=True
     )
-    
     await update.message.reply_text(
-        _("customer_chat.welcome"),
+        _("customer_chat.prompt_message"),
         reply_markup=keyboard
     )
-    return ConversationHandler.END
+    return WAITING_FOR_MESSAGE
 
 
 async def prompt_customer_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -278,6 +274,10 @@ async def send_customer_reply_to_admin(update: Update, context: ContextTypes.DEF
         [InlineKeyboardButton(
             _("customer_chat.btn_reply"),
             callback_data=f"support_reply_{user.id}"
+        )],
+        [InlineKeyboardButton(
+            _("customer_chat.btn_close_conversation"),
+            callback_data=f"support_close_{user.id}"
         )]
     ])
     
@@ -317,9 +317,6 @@ async def cancel_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     context.user_data.pop('replying_to_customer', None)
     context.user_data.pop('replying_to_admin', None)
     context.user_data.pop('reply_expires_at', None)
-    
-    from modules.general.actions import send_main_menu
-    await send_main_menu(update, context)
     return ConversationHandler.END
 
 async def close_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

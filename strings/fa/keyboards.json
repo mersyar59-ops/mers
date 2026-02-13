@@ -91,7 +91,7 @@
     "set_template_user": "⚙️ تنظیم کاربر الگو",
     "create_connect_link": "🔗 ایجاد لینک اتصال",
     "test_account_settings": "⚙️ تنظیم اکانت تست",
-    "manage_admins": "👮‍♂️ مدیریت مدیران",
+    "manage_admins": "🛡️ مدیریت ادمین‌ها",
     "back_to_settings": "🔙 بازگشت به ابزارها",
     "back_to_management_menu": "🏠 بازگشت به منوی مدیریت",
     "set_forced_join_channel": "📢 تنظیم کانال عضویت",
@@ -114,7 +114,7 @@
     "wallet_charge": "💵 موجودی + شارژ حساب",
     "wallet": "💰 کیف پول",
     "support": "📞 پشتیبانی",
-    "support_panel": "👨‍💻 پنل پشتیبانی (Admin)"
+    "support_panel": "🛡️ پنل ادمین"
   },
   "customer_shop": {
     "preset_plans": "📋 انتخاب سریع سرویس",

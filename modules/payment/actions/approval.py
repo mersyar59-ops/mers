@@ -583,7 +583,91 @@ async def _approve_data_top_up(context: ContextTypes.DEFAULT_TYPE, invoice: Pend
 async def _approve_legacy(context: ContextTypes.DEFAULT_TYPE, invoice: PendingInvoice, query: Update, admin_user):
     LOGGER.warning(f"Approving invoice #{invoice.invoice_id} using legacy method.")
     await _approve_manual_invoice(context, invoice, query, admin_user)
+async def _notify_other_admins(context: ContextTypes.DEFAULT_TYPE, invoice: PendingInvoice, acting_admin_id: int, action: str, admin_name: str) -> None:
+    """Update invoice messages for all other admins after approval/rejection."""
+    try:
+        admin_message_ids = invoice.admin_message_ids
+        if not admin_message_ids:
+            return
 
+        if action == "approved":
+            status_text = _("support_panel.invoice_approved_by", admin_name=admin_name)
+        else:
+            status_text = _("support_panel.invoice_rejected_by", admin_name=admin_name)
+
+        for admin_id_str, message_id in admin_message_ids.items():
+            admin_id = int(admin_id_str)
+            if admin_id == acting_admin_id:
+                continue
+            try:
+                await context.bot.edit_message_caption(
+                    chat_id=admin_id,
+                    message_id=message_id,
+                    caption=status_text,
+                    parse_mode=ParseMode.HTML
+                )
+            except Exception as e:
+                LOGGER.warning(f"Failed to update invoice message for admin {admin_id}: {e}")
+    except Exception as e:
+        LOGGER.error(f"Error in _notify_other_admins for invoice #{invoice.invoice_id}: {e}", exc_info=True)
+
+async def _process_commission(context: ContextTypes.DEFAULT_TYPE, invoice: PendingInvoice) -> None:
+    """Calculate and pay commission to the support admin who created the user."""
+    try:
+        plan_details = invoice.plan_details
+        marzban_username = plan_details.get('username')
+        if not marzban_username:
+            return
+
+        # Find the support admin who created this user
+        creator_admin_id = await crud_bot_managed_user.get_owner_of_user(marzban_username)
+        if not creator_admin_id:
+            return
+
+        # Skip if creator is a super admin
+        from config import config
+        if creator_admin_id in config.AUTHORIZED_USER_IDS:
+            return
+
+        # Skip if the payer is the support admin themselves
+        if invoice.user_id == creator_admin_id:
+            return
+
+        # Get commission rate from admin's personal settings
+        from database.crud import admin as crud_admin
+        admin_data = await crud_admin.get_admin_by_user_id(creator_admin_id)
+        commission_rate = admin_data.commission_rate if admin_data and admin_data.commission_rate is not None else 0
+        if commission_rate <= 0:
+            return
+
+        # Calculate commission
+        total_price = float(invoice.price)
+        commission_amount = int(total_price * commission_rate / 100)
+        if commission_amount <= 0:
+            return
+
+        # Add commission to support admin's wallet
+        await crud_user.increase_wallet_balance(creator_admin_id, Decimal(commission_amount))
+
+        # Notify support admin
+        notification = _("support_panel.commission.earned",
+                         invoice_id=invoice.invoice_id,
+                         price=f"{int(total_price):,}",
+                         rate=commission_rate,
+                         amount=f"{commission_amount:,}")
+        try:
+            await context.bot.send_message(
+                chat_id=creator_admin_id,
+                text=notification,
+                parse_mode=ParseMode.HTML
+            )
+        except Exception as e:
+            LOGGER.warning(f"Failed to send commission notification to admin {creator_admin_id}: {e}")
+
+        LOGGER.info(f"Commission {commission_amount} ({commission_rate}%) paid to admin {creator_admin_id} for invoice #{invoice.invoice_id}.")
+
+    except Exception as e:
+        LOGGER.error(f"Error processing commission for invoice #{invoice.invoice_id}: {e}", exc_info=True)
 
 async def approve_payment(update: Update, context: ContextTypes.DEFAULT_TYPE, auto_approved: bool = False) -> None:
     query = update.callback_query
@@ -630,15 +714,32 @@ async def approve_payment(update: Update, context: ContextTypes.DEFAULT_TYPE, au
         await _approve_new_user_creation(context, invoice, query, admin_user)
     elif invoice_type == "RENEWAL":
         await _approve_renewal(context, invoice, query, admin_user)
-    else: 
+    else:
         await _approve_legacy(context, invoice, query, admin_user)
+
+    # --- Process commission for support admin ---
+    await _process_commission(context, invoice)
+    # --- End commission ---
+
+    # --- Notify other admins about approval ---
+    await _notify_other_admins(context, invoice, admin_user.id, "approved", admin_user.full_name)
+    # --- End notify ---
+
     if not auto_approved:
-        from shared.keyboards import get_admin_main_menu_keyboard
         try:
+            from config import config
+            if admin_user.id in config.AUTHORIZED_USER_IDS:
+                from shared.keyboards import get_admin_main_menu_keyboard
+                reply_markup = get_admin_main_menu_keyboard()
+            else:
+                from modules.support_panel.actions import show_support_menu
+                await show_support_menu(update, context)
+                return
+
             await context.bot.send_message(
                 chat_id=admin_user.id,
                 text="✅ عملیات با موفقیت انجام شد.\nبازگشت به منوی اصلی:",
-                reply_markup=get_admin_main_menu_keyboard()
+                reply_markup=reply_markup
             )
         except Exception:
             pass
@@ -685,7 +786,20 @@ async def reject_payment(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     customer_id=invoice.user_id,
                     admin_name=admin_user.full_name)
     await send_log(context.bot, log_message, parse_mode=ParseMode.HTML)
+    
+    # --- Notify other admins about rejection ---
+    await _notify_other_admins(context, invoice, admin_user.id, "rejected", admin_user.full_name)
+    # --- End notify ---
 
+    # --- Return to correct menu ---
+    try:
+        from config import config
+        if admin_user.id not in config.AUTHORIZED_USER_IDS:
+            from modules.support_panel.actions import show_support_menu
+            await show_support_menu(update, context)
+    except Exception:
+        pass
+    # --- End menu ---
 
 async def confirm_manual_payment(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await approve_payment(update, context)

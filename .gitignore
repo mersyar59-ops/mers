@@ -26,6 +26,7 @@ tests/
 
 # Claude Context (private)
 CLAUDE_CONTEXT.md
+pramit.md
 .claude_context
 
 # Health Check Scripts

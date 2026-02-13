@@ -10,6 +10,8 @@ class Admin(Base):
     username = Column(String(100), nullable=True)              # یوزرنیم (نمایشی)
     promoted_by = Column(String(100), nullable=True)           # نام کسی که او را ادمین کرده
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    first_name = Column(String(100), nullable=True)
+    commission_rate = Column(Integer, nullable=True, default=20)
 
     def __repr__(self):
         return f"<Admin(user_id={self.user_id}, username='{self.username}')>"

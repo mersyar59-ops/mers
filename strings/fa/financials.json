@@ -43,7 +43,11 @@
     "button_balance_management": "👤 مدیریت موجودی",
     "back_to_main_settings_text": "به بخش «تنظیمات و ابزارها» بازگشتید.",
     "button_gift_management": "🎁 مدیریت هدیه",
-    "button_discount_codes": "🏷️ کدهای تخفیف"
+    "button_discount_codes": "🏷️ کدهای تخفیف",
+    "button_commission_settings": "📊 درصد کمیسیون",
+    "commission_current": "📊 <b>تنظیمات کمیسیون ادمین پشتیبانی</b>\n\n💰 درصد کمیسیون فعلی: <b>{rate}%</b>\n\nبرای تغییر، درصد جدید را وارد کنید.\n(عدد بین 0 تا 100 | برای انصراف /cancel بزنید)",
+    "commission_updated": "✅ درصد کمیسیون با موفقیت به <b>{rate}%</b> تغییر یافت.",
+    "commission_invalid": "❌ لطفاً یک عدد صحیح بین 0 تا 100 وارد کنید."
   },
   "financials_unlimited": {
     "menu_title": "💎 *مدیریت پلن‌های نامحدود*\n\n",
