@@ -310,6 +310,10 @@ async def end_conv_and_reroute(update: Update, context: ContextTypes.DEFAULT_TYP
         except Exception:
             pass
 
+    # Delete active inline menu (service list, etc.) if exists
+    from shared.keyboards import delete_active_inline_menu
+    await delete_active_inline_menu(context, update.effective_user.id)
+
     shop_button_text = _("keyboards.customer_main_menu.shop")
     services_button_text = _("keyboards.customer_main_menu.my_services")
     guide_button_text = _("keyboards.customer_main_menu.connection_guide")

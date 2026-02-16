@@ -186,6 +186,100 @@ async def cancel_add_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handles a click on a panel name by querying the DB and shows the inline management menu."""
     panel_name = update.message.text
+
+    # If we're editing panel info, handle it here
+    if 'edit_panel_step' in context.user_data:
+        step = context.user_data['edit_panel_step']
+        panel_id = context.user_data.get('edit_panel_id')
+        text = panel_name.strip()
+
+        # Cancel edit if user clicked a keyboard button instead of entering data
+        is_menu_button = await crud_panel.get_panel_by_name(text) is not None
+        if is_menu_button or text == translator.get("keyboards.panel_management.add_panel") or text == translator.get("keyboards.panel_management.back_to_settings") or text == translator.get("keyboards.general.back_to_main_menu"):
+            context.user_data.pop('edit_panel_step', None)
+            context.user_data.pop('edit_panel_id', None)
+            context.user_data.pop('edit_panel_new_url', None)
+            context.user_data.pop('edit_panel_new_user', None)
+            # Fall through to normal handling below
+
+        elif step == 'url':
+            if not text.startswith(('http://', 'https://')):
+                await update.message.reply_text(
+                    "❌ آدرس باید با http:// یا https:// شروع شود.\nدوباره وارد کنید:"
+                )
+                return
+            context.user_data['edit_panel_new_url'] = text.rstrip('/')
+            context.user_data['edit_panel_step'] = 'username'
+            await update.message.reply_text(
+                "مرحله ۲/۳: <b>یوزرنیم جدید</b> را وارد کنید:\n"
+                "(اگر تغییر نمیکنه، یوزرنیم فعلی رو بفرستید)",
+                parse_mode=ParseMode.HTML
+            )
+            return
+
+        elif step == 'username':
+            context.user_data['edit_panel_new_user'] = text
+            context.user_data['edit_panel_step'] = 'password'
+            await update.message.reply_text(
+                "مرحله ۳/۳: <b>پسورد جدید</b> را وارد کنید:\n"
+                "(اگر تغییر نمیکنه، پسورد فعلی رو بفرستید)",
+                parse_mode=ParseMode.HTML
+            )
+            return
+
+        elif step == 'password':
+            new_url = context.user_data.get('edit_panel_new_url')
+            new_user = context.user_data.get('edit_panel_new_user')
+            new_pass = text
+
+            panel = await crud_panel.get_panel_by_id(panel_id)
+            if not panel:
+                await update.message.reply_text(translator.get("panel_manager.delete.not_found"))
+                context.user_data.pop('edit_panel_step', None)
+                context.user_data.pop('edit_panel_id', None)
+                return
+
+            old_url = panel.api_url
+            old_user = panel.username
+
+            from database.engine import get_session
+            from sqlalchemy import update as sql_update
+            from database.models.panel_credential import PanelCredential
+
+            async with get_session() as session:
+                await session.execute(
+                    sql_update(PanelCredential)
+                    .where(PanelCredential.id == panel_id)
+                    .values(
+                        api_url=new_url,
+                        username=new_user,
+                        password=new_pass
+                    )
+                )
+                await session.commit()
+
+            import database.crud.panel_credential as pc
+            pc._panel_cache = None
+            pc._cache_timestamp = 0
+
+            # Cleanup
+            context.user_data.pop('edit_panel_step', None)
+            context.user_data.pop('edit_panel_id', None)
+            context.user_data.pop('edit_panel_new_url', None)
+            context.user_data.pop('edit_panel_new_user', None)
+
+            await update.message.reply_text(
+                f"✅ <b>اطلاعات پنل بروزرسانی شد</b>\n\n"
+                f"📛 <b>نام:</b> {html.escape(panel.name)}\n"
+                f"🌐 <b>آدرس:</b> <code>{new_url}</code>\n"
+                f"👤 <b>یوزرنیم:</b> <code>{new_user}</code>\n"
+                f"🔑 <b>پسورد:</b> ✅ ذخیره شد\n\n"
+                f"برای ادامه، یکی از دکمه‌های زیر را بزنید 👇",
+                parse_mode=ParseMode.HTML,
+                reply_markup=await get_panel_management_keyboard()
+            )
+            return
+
     
     # Query the database directly
     panel = await crud_panel.get_panel_by_name(panel_name)
@@ -211,8 +305,8 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
                 callback_data=f"panel_status_{panel_id}"
             ),
             InlineKeyboardButton(
-                translator.get("keyboards.single_panel_management.delete_panel"),
-                callback_data=f"confirm_delete_panel_{panel_id}"
+                "✏️ ویرایش آدرس",
+                callback_data=f"edit_panel_url_{panel_id}"
             )
         ],
         [
@@ -232,6 +326,12 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
                 visibility_text,
                 callback_data=f"toggle_visibility_{panel_id}"
             )
+        ],
+        [
+            InlineKeyboardButton(
+                translator.get("keyboards.single_panel_management.delete_panel"),
+                callback_data=f"confirm_delete_panel_{panel_id}"
+            )
         ]
     ]
 
@@ -250,7 +350,6 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
                 ),
             ]
         )
-
 
     # MARZBAN / PASARGUARD → subscription settings
     elif panel.panel_type in (PanelType.MARZBAN, PanelType.PASARGUARD):
@@ -381,6 +480,7 @@ async def confirm_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=ParseMode.HTML
     )
+    return EDIT_PANEL_URL
 
 
 async def do_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -701,3 +801,62 @@ async def save_sub_base_url(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     context.user_data.clear()
     return ConversationHandler.END
+
+
+# ─────────────────────────────────────────────
+# Edit Panel URL
+# ─────────────────────────────────────────────
+async def cancel_edit_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Cancel URL editing."""
+    query = update.callback_query
+    await query.answer()
+    context.user_data.pop('edit_url_panel_id', None)
+    await query.message.delete()
+
+
+# ─────────────────────────────────────────────
+# Edit Panel URL
+# ─────────────────────────────────────────────
+async def cancel_edit_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Cancel URL editing."""
+    query = update.callback_query
+    await query.answer()
+    context.user_data.pop('edit_panel_step', None)
+    context.user_data.pop('edit_panel_id', None)
+    context.user_data.pop('edit_panel_new_url', None)
+    context.user_data.pop('edit_panel_new_user', None)
+    await query.message.delete()
+
+
+async def edit_panel_url_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Shows current info and asks for new URL."""
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    panel = await crud_panel.get_panel_by_id(panel_id)
+
+    if not panel:
+        await query.edit_message_text(translator.get("panel_manager.delete.not_found"))
+        return
+
+    context.user_data['edit_panel_id'] = panel_id
+    context.user_data['edit_panel_step'] = 'url'
+
+    text = (
+        f"✏️ <b>ویرایش اطلاعات پنل</b>\n\n"
+        f"📛 <b>نام:</b> {html.escape(panel.name)}\n"
+        f"🌐 <b>آدرس:</b> <code>{panel.api_url}</code>\n"
+        f"👤 <b>یوزرنیم:</b> <code>{panel.username}</code>\n"
+        f"🔑 <b>پسورد:</b> <code>{'*' * len(panel.password)}</code>\n\n"
+        f"مرحله ۱/۳: <b>آدرس جدید</b> را وارد کنید:\n"
+        f"(اگر تغییر نمیکنه، همین رو بفرستید: <code>{panel.api_url}</code>)"
+    )
+
+    keyboard = [[InlineKeyboardButton("❌ انصراف", callback_data="cancel_edit_url")]]
+
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )

@@ -120,7 +120,8 @@ def register(app: Application):
             *unified_fallback
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
     
     manual_purchase_conv = ConversationHandler(
@@ -135,7 +136,8 @@ def register(app: Application):
             *unified_fallback
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
     
     receipt_conv = ConversationHandler(
@@ -175,7 +177,8 @@ def register(app: Application):
             *unified_fallback
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
 
 
@@ -211,7 +214,8 @@ def register(app: Application):
             *unified_fallback
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
 
     # ADD THIS ENTIRE BLOCK BACK
@@ -259,6 +263,7 @@ def register(app: Application):
             MessageHandler(filters.Regex(MAIN_MENU_REGEX), end_conv_and_reroute),
         ],
         conversation_timeout=600,
+        allow_reentry=True
     )
 
     wallet_conv = ConversationHandler(
@@ -310,7 +315,8 @@ def register(app: Application):
             *unified_fallback
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
 
 
@@ -372,7 +378,8 @@ def register(app: Application):
             MessageHandler(filters.Regex(MAIN_MENU_REGEX), end_conv_and_reroute),
         ],
         conversation_timeout=600,
-        per_message=False
+        per_message=False,
+        allow_reentry=True
     )
     
     app.add_handler(standalone_data_purchase_conv, group=1)

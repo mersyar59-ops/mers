@@ -22,7 +22,7 @@ bot_status.json
 bot_persistence.pickle
 *.session
 
-tests/
+
 
 # Claude Context (private)
 CLAUDE_CONTEXT.md

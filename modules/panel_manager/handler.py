@@ -146,6 +146,8 @@ def register(application: Application) -> None:
                 sub_port_conv,
                 sub_base_url_conv,
                 sub_domain_conv,
+                CallbackQueryHandler(admin_only(panel_actions.edit_panel_url_start), pattern=r'^edit_panel_url_'),
+                CallbackQueryHandler(admin_only(panel_actions.cancel_edit_url), pattern=r'^cancel_edit_url$'),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND &
                     ~filters.Regex(f'^{ADD_PANEL_TEXT}$') &
@@ -159,6 +161,7 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(cancel_and_remove_message, pattern=r'^cancel_generic$'),
                 CallbackQueryHandler(admin_only(panel_actions.toggle_test_panel_status), pattern=r'^toggle_test_panel_'),
                 CallbackQueryHandler(admin_only(panel_actions.toggle_panel_visibility), pattern=r'^toggle_visibility_'),
+
             ],
 
         },
