@@ -1,7 +1,7 @@
 # --- START OF FILE database/models/preset_category.py ---
 from sqlalchemy import Integer, String, Boolean, Table, ForeignKey, Column
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import List
+from typing import List, Optional
 
 from . import Base
 
@@ -23,6 +23,14 @@ class PresetCategory(Base):
     display_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    # NEW: link to panel
+    panel_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('panel_credentials.id', ondelete='SET NULL'), nullable=True
+    )
+
+    # Relationship to panel
+    panel = relationship("PanelCredential", lazy="selectin")
+
     # Relationship to plans
     plans: Mapped[List["PresetPlan"]] = relationship(
         "PresetPlan",
@@ -32,6 +40,5 @@ class PresetCategory(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<PresetCategory(id={self.id}, name={self.name})>"
-
+        return f"<PresetCategory(id={self.id}, name={self.name}, panel_id={self.panel_id})>"
 # --- END OF FILE database/models/preset_category.py ---

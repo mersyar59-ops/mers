@@ -400,6 +400,8 @@ def register(app: Application):
     app.add_handler(MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_shop.preset_plans"))}$'), panel.show_preset_plans), group=1)
     
     app.add_handler(CallbackQueryHandler(panel.show_category_plans, pattern=r'^show_cat_\d+$'), group=1)
+    app.add_handler(CallbackQueryHandler(panel.handle_panel_selection_for_preset, pattern=r'^preset_select_panel_\d+$'), group=1)
+    app.add_handler(CallbackQueryHandler(panel.back_to_panel_selection, pattern=r'^back_to_panel_selection$'), group=1)
 
     
 

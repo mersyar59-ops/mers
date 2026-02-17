@@ -317,7 +317,8 @@ async def get_username_and_confirm(update: Update, context: ContextTypes.DEFAULT
 
     volume = plan['volume']
     duration = plan['duration']
-    total_price = await calculate_custom_price(volume, duration)
+    panel_id = plan.get('panel_id')
+    total_price = await calculate_custom_price(volume, duration, panel_id=panel_id)
     
     plan['price'] = total_price
     plan['panel_name'] = panel.name if panel else "نامشخص"

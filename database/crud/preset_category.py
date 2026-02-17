@@ -12,24 +12,32 @@ from ..models.preset_plan import PresetPlan
 LOGGER = logging.getLogger(__name__)
 
 
-async def get_categories_with_plans() -> List[PresetCategory]:
+async def get_categories_with_plans(panel_id: Optional[int] = None) -> List[PresetCategory]:
     """
     دریافت دسته‌های فعال که حداقل یک پلن فعال دارند
-    مرتب شده بر اساس ترتیب نمایش
+    اگر panel_id داده شود، فقط دسته‌های آن پنل برگردانده می‌شود
     """
     async with get_session() as session:
         stmt = (
             select(PresetCategory)
-            .options(selectinload(PresetCategory.plans))
+            .options(
+                selectinload(PresetCategory.plans),
+                selectinload(PresetCategory.panel)
+            )
             .where(PresetCategory.is_active == True)
             .order_by(PresetCategory.display_order.asc())
         )
+
+        # Filter by panel if specified
+        if panel_id is not None:
+            stmt = stmt.where(PresetCategory.panel_id == panel_id)
+
         result = await session.execute(stmt)
         categories = list(result.scalars().all())
-        
+
         # فقط دسته‌هایی که پلن فعال دارند
         return [
-            cat for cat in categories 
+            cat for cat in categories
             if any(plan.is_active for plan in cat.plans)
         ]
 
@@ -39,7 +47,10 @@ async def get_all_categories() -> List[PresetCategory]:
     async with get_session() as session:
         stmt = (
             select(PresetCategory)
-            .options(selectinload(PresetCategory.plans))
+            .options(
+                selectinload(PresetCategory.plans),
+                selectinload(PresetCategory.panel)
+            )
             .order_by(PresetCategory.display_order.asc())
         )
         result = await session.execute(stmt)
@@ -51,7 +62,10 @@ async def get_category_by_id(category_id: int) -> Optional[PresetCategory]:
     async with get_session() as session:
         stmt = (
             select(PresetCategory)
-            .options(selectinload(PresetCategory.plans))
+            .options(
+                selectinload(PresetCategory.plans),
+                selectinload(PresetCategory.panel)
+            )
             .where(PresetCategory.id == category_id)
         )
         result = await session.execute(stmt)
@@ -84,7 +98,7 @@ async def add_category(category_data: Dict[str, Any]) -> Optional[PresetCategory
             )
             current_max = max_order.scalar() or 0
             category_data['display_order'] = current_max + 1
-            
+
             new_category = PresetCategory(**category_data)
             session.add(new_category)
             await session.commit()
@@ -151,7 +165,7 @@ async def move_category_up(category_id: int) -> bool:
             category = await session.get(PresetCategory, category_id)
             if not category or category.display_order <= 1:
                 return False
-            
+
             # پیدا کردن دسته بالایی
             stmt = (
                 select(PresetCategory)
@@ -161,9 +175,8 @@ async def move_category_up(category_id: int) -> bool:
             )
             result = await session.execute(stmt)
             upper_category = result.scalar_one_or_none()
-            
+
             if upper_category:
-                # جابجایی
                 temp = category.display_order
                 category.display_order = upper_category.display_order
                 upper_category.display_order = temp
@@ -183,7 +196,7 @@ async def move_category_down(category_id: int) -> bool:
             category = await session.get(PresetCategory, category_id)
             if not category:
                 return False
-            
+
             # پیدا کردن دسته پایینی
             stmt = (
                 select(PresetCategory)
@@ -193,9 +206,8 @@ async def move_category_down(category_id: int) -> bool:
             )
             result = await session.execute(stmt)
             lower_category = result.scalar_one_or_none()
-            
+
             if lower_category:
-                # جابجایی
                 temp = category.display_order
                 category.display_order = lower_category.display_order
                 lower_category.display_order = temp
@@ -206,5 +218,4 @@ async def move_category_down(category_id: int) -> bool:
             await session.rollback()
             LOGGER.error(f"Failed to move category down {category_id}: {e}", exc_info=True)
             return False
-
 # --- END OF FILE database/crud/preset_category.py ---

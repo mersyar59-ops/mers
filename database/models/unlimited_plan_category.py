@@ -2,7 +2,7 @@
 
 from sqlalchemy import Integer, String, Boolean, Table, ForeignKey, Column
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import List
+from typing import List, Optional
 
 from . import Base
 
@@ -24,6 +24,14 @@ class UnlimitedPlanCategory(Base):
     display_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    # NEW: link to panel
+    panel_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('panel_credentials.id', ondelete='SET NULL'), nullable=True
+    )
+
+    # Relationship to panel
+    panel = relationship("PanelCredential", lazy="selectin")
+
     # Relationship to plans
     plans: Mapped[List["UnlimitedPlan"]] = relationship(
         "UnlimitedPlan",
@@ -33,6 +41,6 @@ class UnlimitedPlanCategory(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<UnlimitedPlanCategory(id={self.id}, name={self.name})>"
+        return f"<UnlimitedPlanCategory(id={self.id}, name={self.name}, panel_id={self.panel_id})>"
 
 # --- END OF FILE database/models/unlimited_plan_category.py ---

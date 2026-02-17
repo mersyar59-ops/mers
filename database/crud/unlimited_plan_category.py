@@ -33,14 +33,22 @@ async def get_active_categories() -> List[UnlimitedPlanCategory]:
         return list(result.scalars().all())
 
 
-async def get_categories_with_plans() -> List[UnlimitedPlanCategory]:
+async def get_categories_with_plans(panel_id: Optional[int] = None) -> List[UnlimitedPlanCategory]:
     async with get_session() as session:
         stmt = (
             select(UnlimitedPlanCategory)
-            .options(selectinload(UnlimitedPlanCategory.plans))
+            .options(
+                selectinload(UnlimitedPlanCategory.plans),
+                selectinload(UnlimitedPlanCategory.panel)
+            )
             .where(UnlimitedPlanCategory.is_active == True)
             .order_by(UnlimitedPlanCategory.display_order.asc(), UnlimitedPlanCategory.id.asc())
         )
+
+        # Filter by panel if specified
+        if panel_id is not None:
+            stmt = stmt.where(UnlimitedPlanCategory.panel_id == panel_id)
+
         result = await session.execute(stmt)
         categories = list(result.scalars().all())
         # Only return categories that have active plans

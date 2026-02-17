@@ -13,7 +13,7 @@ from database.crud import financial_setting as crud_financial
 LOGGER = logging.getLogger(__name__)
 
 
-async def calculate_custom_price(volume: int, duration: int) -> int:
+async def calculate_custom_price(volume: int, duration: int, panel_id: int = None) -> int:
     """
     Calculates the price for a custom plan using interpolation
     based on preset plans. Falls back to tier-based pricing
@@ -32,7 +32,19 @@ async def calculate_custom_price(volume: int, duration: int) -> int:
     Returns:
         Calculated price as integer (toman)
     """
-    plans = await crud_preset.get_all_preset_plans()
+    all_plans = await crud_preset.get_all_preset_plans()
+
+    # Filter plans by panel_id if specified
+    if panel_id:
+        plans = [
+            p for p in all_plans
+            if any(cat.panel_id == panel_id for cat in p.categories)
+        ]
+        if not plans:
+            LOGGER.warning(f"No preset plans found for panel {panel_id}, using all plans")
+            plans = all_plans
+    else:
+        plans = all_plans
 
     if not plans:
         LOGGER.warning("No active preset plans found, falling back to tier pricing")

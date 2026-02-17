@@ -8,12 +8,13 @@ from telegram.ext import (
 from telegram.constants import ParseMode
 from shared.helpers import should_skip, should_cancel
 from database.crud import preset_category as crud_category
+from database.crud import panel_credential as crud_panel
 from shared.translator import _
 
 LOGGER = logging.getLogger(__name__)
 
-GET_NAME, GET_ICON, CONFIRM_ADD = range(3)
-EDIT_NAME, EDIT_ICON, CONFIRM_EDIT = range(3, 6)
+GET_NAME, GET_ICON, SELECT_PANEL, CONFIRM_ADD = range(4)
+EDIT_NAME, EDIT_ICON, EDIT_PANEL, CONFIRM_EDIT = range(4, 8)
 
 
 async def manage_categories_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -34,7 +35,8 @@ async def manage_categories_menu(update: Update, context: ContextTypes.DEFAULT_T
         for cat in categories:
             status = "✅" if cat.is_active else "❌"
             plans_count = len([p for p in cat.plans if p.is_active])
-            cat_text = f"{status} {cat.icon} {cat.name} ({plans_count} پلن)"
+            panel_name = cat.panel.name if cat.panel else "بدون پنل"
+            cat_text = f"{status} {cat.icon} {cat.name} ({plans_count} پلن) 🌐{panel_name}"
             keyboard_rows.append([
                 InlineKeyboardButton(cat_text, callback_data=f"cat_view_{cat.id}")
             ])
@@ -94,34 +96,70 @@ async def get_category_name(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def get_category_icon(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """دریافت آیکون و تأیید"""
+    """دریافت آیکون و نمایش لیست پنل‌ها"""
     icon_text = update.message.text.strip()
-    
+
     if icon_text.lower() == '/skip':
         context.user_data['new_category']['icon'] = '📁'
     else:
         context.user_data['new_category']['icon'] = icon_text[:10]
-    
+
+    # نمایش لیست پنل‌ها برای انتخاب
+    panels = await crud_panel.get_visible_panels()
+
+    keyboard_rows = []
+    for p in panels:
+        keyboard_rows.append([
+            InlineKeyboardButton(f"🌐 {p.name}", callback_data=f"cat_panel_{p.id}")
+        ])
+    keyboard_rows.append([InlineKeyboardButton("❌ انصراف", callback_data="cat_cancel_add")])
+
+    text = "🌐 *انتخاب پنل*\n"
+    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    text += "این دسته متعلق به کدام پنل است؟"
+
+    await update.message.reply_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        parse_mode=ParseMode.MARKDOWN
+    )
+    return SELECT_PANEL
+
+async def select_panel_for_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """انتخاب پنل و نمایش خلاصه برای تأیید"""
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    panel = await crud_panel.get_panel_by_id(panel_id)
+
+    if not panel:
+        await query.edit_message_text("❌ پنل پیدا نشد.")
+        return ConversationHandler.END
+
+    context.user_data['new_category']['panel_id'] = panel.id
+    context.user_data['new_category']['panel_name'] = panel.name
+
     cat = context.user_data['new_category']
-    
+
     text = "📋 *خلاصه دسته جدید:*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
     text += f"🏷 نام: *{cat['name']}*\n"
-    text += f"🎨 آیکون: {cat['icon']}\n\n"
+    text += f"🎨 آیکون: {cat['icon']}\n"
+    text += f"🌐 پنل: *{cat['panel_name']}*\n\n"
     text += "آیا تایید می‌کنید؟"
 
     keyboard = [[
         InlineKeyboardButton("✅ ذخیره", callback_data="cat_confirm_add"),
         InlineKeyboardButton("❌ انصراف", callback_data="cat_cancel_add")
     ]]
-    
-    await update.message.reply_text(
-        text, 
-        reply_markup=InlineKeyboardMarkup(keyboard), 
+
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=ParseMode.MARKDOWN
     )
     return CONFIRM_ADD
-
 
 async def save_new_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """ذخیره دسته جدید"""
@@ -129,6 +167,7 @@ async def save_new_category(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer("در حال ذخیره...")
     
     cat_data = context.user_data.pop('new_category', {})
+    cat_data.pop('panel_name', None)  # حذف فیلد اضافی
     cat_data['is_active'] = True
     
     result = await crud_category.add_category(cat_data)
@@ -169,7 +208,9 @@ async def start_edit_category(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data['edit_category'] = {
         'id': category.id,
         'name': category.name,
-        'icon': category.icon or '📁'
+        'icon': category.icon or '📁',
+        'panel_id': category.panel_id,
+        'panel_name': category.panel.name if category.panel else 'بدون پنل'
     }
     await query.answer()
     
@@ -197,45 +238,85 @@ async def get_new_category_name(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def get_new_category_icon(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """دریافت آیکون جدید و تأیید"""
+    """دریافت آیکون جدید و نمایش لیست پنل‌ها"""
     new_icon = update.message.text.strip()
-    
+
     # چک بازگشت
     if new_icon == "🔙 بازگشت":
         context.user_data.pop('edit_category', None)
         await update.message.reply_text("❌ ویرایش لغو شد.")
         await manage_categories_menu(update, context)
         return ConversationHandler.END
-    
+
     # چک وجود edit_category
     if 'edit_category' not in context.user_data:
         await update.message.reply_text("❌ اطلاعات از دست رفت. دوباره تلاش کنید.")
         await manage_categories_menu(update, context)
         return ConversationHandler.END
-    
+
     if new_icon.lower() != '/skip':
         context.user_data['edit_category']['icon'] = new_icon[:10]
+
+    # نمایش لیست پنل‌ها برای انتخاب
+    panels = await crud_panel.get_visible_panels()
+    cat = context.user_data['edit_category']
+    current_panel = cat.get('panel_name', 'بدون پنل')
+
+    keyboard_rows = []
+    for p in panels:
+        marker = " ✅" if p.id == cat.get('panel_id') else ""
+        keyboard_rows.append([
+            InlineKeyboardButton(f"🌐 {p.name}{marker}", callback_data=f"cat_edit_panel_{p.id}")
+        ])
+    keyboard_rows.append([InlineKeyboardButton("❌ انصراف", callback_data="cat_cancel_edit")])
+
+    text = "🌐 *انتخاب پنل*\n"
+    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    text += f"📍 پنل فعلی: *{current_panel}*\n\n"
+    text += "پنل جدید را انتخاب کنید یا همان را تأیید کنید:"
+
+    await update.message.reply_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        parse_mode=ParseMode.MARKDOWN
+    )
+    return EDIT_PANEL
+
+async def select_panel_for_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """انتخاب پنل جدید در ویرایش و نمایش خلاصه"""
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    panel = await crud_panel.get_panel_by_id(panel_id)
+
+    if not panel:
+        await query.edit_message_text("❌ پنل پیدا نشد.")
+        return ConversationHandler.END
+
+    context.user_data['edit_category']['panel_id'] = panel.id
+    context.user_data['edit_category']['panel_name'] = panel.name
 
     cat = context.user_data['edit_category']
 
     text = "📋 *خلاصه تغییرات:*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
     text += f"🏷 نام: *{cat['name']}*\n"
-    text += f"🎨 آیکون: {cat['icon']}\n\n"
+    text += f"🎨 آیکون: {cat['icon']}\n"
+    text += f"🌐 پنل: *{cat['panel_name']}*\n\n"
     text += "آیا تغییرات را ذخیره می‌کنید؟"
 
     keyboard = [[
         InlineKeyboardButton("✅ ذخیره", callback_data="cat_confirm_edit"),
         InlineKeyboardButton("❌ انصراف", callback_data="cat_cancel_edit")
     ]]
-    
-    await update.message.reply_text(
-        text, 
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=InlineKeyboardMarkup(keyboard)
+
+    await query.edit_message_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.MARKDOWN
     )
     return CONFIRM_EDIT
-
 
 async def save_edited_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """ذخیره تغییرات"""
@@ -247,8 +328,8 @@ async def save_edited_category(update: Update, context: ContextTypes.DEFAULT_TYP
     if not cat_data:
         await query.edit_message_text("❌ اطلاعات دسته از دست رفت.")
         return ConversationHandler.END
-
     cat_id = cat_data.pop('id')
+    cat_data.pop('panel_name', None)  # حذف فیلد اضافی
     success = await crud_category.update_category(cat_id, cat_data)
     
     if success:
@@ -379,6 +460,10 @@ add_category_conv = ConversationHandler(
     states={
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_category_name)],
         GET_ICON: [MessageHandler(filters.TEXT, get_category_icon)],
+        SELECT_PANEL: [
+            CallbackQueryHandler(select_panel_for_category, pattern=r'^cat_panel_\d+$'),
+            CallbackQueryHandler(cancel_add_category, pattern='^cat_cancel_add$')
+        ],
         CONFIRM_ADD: [
             CallbackQueryHandler(save_new_category, pattern='^cat_confirm_add$'),
             CallbackQueryHandler(cancel_add_category, pattern='^cat_cancel_add$')
@@ -395,6 +480,10 @@ edit_category_conv = ConversationHandler(
     states={
         EDIT_NAME: [MessageHandler(filters.TEXT, get_new_category_name)],
         EDIT_ICON: [MessageHandler(filters.TEXT, get_new_category_icon)],
+        EDIT_PANEL: [
+            CallbackQueryHandler(select_panel_for_edit, pattern=r'^cat_edit_panel_\d+$'),
+            CallbackQueryHandler(cancel_edit_category, pattern='^cat_cancel_edit$')
+        ],
         CONFIRM_EDIT: [
             CallbackQueryHandler(save_edited_category, pattern='^cat_confirm_edit$'),
             CallbackQueryHandler(cancel_edit_category, pattern='^cat_cancel_edit$')
@@ -405,5 +494,6 @@ edit_category_conv = ConversationHandler(
     ],
     conversation_timeout=600
 )
+
 
 # --- END OF FILE modules/financials/actions/preset_categories_admin.py ---

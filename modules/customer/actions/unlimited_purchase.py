@@ -104,10 +104,25 @@ async def select_panel_and_ask_username(update: Update, context: ContextTypes.DE
     """Stores the selected panel and asks for the username with a formatted message."""
     query = update.callback_query
     await query.answer()
-    
+
     panel_id = int(query.data.split('_')[-1])
-    context.user_data['unlimited_plan'] = {'panel_id': panel_id}
-    
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    panel_name = panel.name if panel else ''
+    context.user_data['unlimited_plan'] = {
+        'panel_id': panel_id,
+        'panel_name': panel_name
+    }
+
+    # چک کردن آیا برای این پنل پلن نامحدود وجود داره
+    from database.crud import unlimited_plan_category as crud_unlim_cat
+    categories = await crud_unlim_cat.get_categories_with_plans(panel_id=panel_id)
+    if not categories:
+        await query.edit_message_text(
+            f"❌ در حال حاضر پلن نامحدودی برای *{panel_name}* موجود نیست.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        return ConversationHandler.END
+
     # ✅ چک کردن آیا این ارتقا است
     upgrade_username = context.user_data.get('upgrade_username')
     
@@ -162,14 +177,18 @@ async def get_username_and_ask_plan(update: Update, context: ContextTypes.DEFAUL
     context.user_data['unlimited_plan']['username'] = username_to_check
     from database.crud import unlimited_plan_category as crud_unlim_cat
 
-    categories = await crud_unlim_cat.get_categories_with_plans()
+    panel_id = context.user_data.get('unlimited_plan', {}).get('panel_id')
+    panel_name = context.user_data.get('unlimited_plan', {}).get('panel_name', '')
+
+    categories = await crud_unlim_cat.get_categories_with_plans(panel_id=panel_id)
 
     if not categories:
-        # Fallback: no categories, show all plans flat
-        active_plans = await crud_unlimited_plan.get_active_unlimited_plans()
-        if not active_plans:
-            await update.message.reply_text(_("unlimited_purchase.no_plans_available"), reply_markup=await get_customer_shop_keyboard())
-            return ConversationHandler.END
+        await update.message.reply_text(
+            f"❌ در حال حاضر پلن نامحدودی برای *{panel_name}* موجود نیست.",
+            reply_markup=await get_customer_shop_keyboard(),
+            parse_mode=ParseMode.MARKDOWN
+        )
+        return ConversationHandler.END
 
         keyboard_rows = [
             [InlineKeyboardButton(_("unlimited_purchase.plan_button_format", name=p.plan_name, price=f"{p.price:,}"), callback_data=f"unlim_select_{p.id}")]
@@ -240,7 +259,8 @@ async def back_to_categories(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
 
-    categories = await crud_unlim_cat.get_categories_with_plans()
+    panel_id = context.user_data.get('unlimited_plan', {}).get('panel_id')
+    categories = await crud_unlim_cat.get_categories_with_plans(panel_id=panel_id)
 
     keyboard_rows = []
     for cat in categories:

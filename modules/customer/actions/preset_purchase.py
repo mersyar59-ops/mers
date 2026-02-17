@@ -126,7 +126,7 @@ async def _skip_to_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE, u
 
 
 async def start_preset_purchase(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """شروع خرید پلن آماده - با تشخیص خودکار تعداد پنل"""
+    """شروع خرید پلن آماده - panel_id از دسته یا انتخاب قبلی خوانده می‌شود"""
     query = update.callback_query
     await query.answer()
 
@@ -137,63 +137,73 @@ async def start_preset_purchase(update: Update, context: ContextTypes.DEFAULT_TY
         await query.edit_message_text("❌ این پلن دیگر موجود نیست.")
         return ConversationHandler.END
 
+    # خواندن panel_id از انتخاب قبلی کاربر
+    selected_panel_id = context.user_data.get('selected_panel_id')
+    selected_panel_name = context.user_data.get('selected_panel_name', '')
+
+    # اگر panel_id از انتخاب قبلی نبود، از دسته‌های پلن بخوان
+    if not selected_panel_id and plan.categories:
+        for cat in plan.categories:
+            if cat.panel_id:
+                selected_panel_id = cat.panel_id
+                if cat.panel:
+                    selected_panel_name = cat.panel.name
+                break
+
+    # اگر هنوز panel_id نداریم، از پنل‌های فعال بخوان
+    if not selected_panel_id:
+        panels = await crud_panel.get_visible_panels()
+        if not panels:
+            await query.edit_message_text("❌ هیچ سروری برای خرید موجود نیست.")
+            return ConversationHandler.END
+        if len(panels) == 1:
+            selected_panel_id = panels[0].id
+            selected_panel_name = panels[0].name
+        else:
+            # چند پنل فعال - انتخاب سرور
+            keyboard = [[InlineKeyboardButton(p.name, callback_data=f"preset_panel_{p.id}")] for p in panels]
+            keyboard.append([CANCEL_BUTTON])
+
+            text = f"🎯 *{format_plan_name(plan.name)}*\n"
+            text += "━━━━━━━━━━━━━━━━━━━━\n\n"
+            text += f"📦 حجم: *{plan.volume_gb} گیگابایت*\n"
+            text += f"⏳ مدت: *{plan.duration_days} روز*\n"
+            text += f"💰 قیمت: *{plan.price:,} تومان*\n\n"
+            text += "━━━━━━━━━━━━━━━━━━━━\n"
+            text += "🌐 لطفاً سرور مورد نظر را انتخاب کنید:"
+
+            await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+            return SELECT_PANEL
+
     # ذخیره اطلاعات پلن
     context.user_data['preset_purchase'] = {
         'plan_id': plan.id,
         'name': plan.name,
         'volume': plan.volume_gb,
         'duration': plan.duration_days,
-        'price': plan.price
+        'price': plan.price,
+        'panel_id': selected_panel_id,
+        'panel_name': selected_panel_name
     }
 
     # Check if this is renewal/upgrade
     upgrade_username = context.user_data.get('upgrade_username')
     if upgrade_username:
         context.user_data['preset_purchase']['upgrade_username'] = upgrade_username
+        return await _skip_to_confirm(update, context, upgrade_username)
 
-    # دریافت پنل‌های فعال
-    panels = await crud_panel.get_visible_panels()
-
-    if not panels:
-        await query.edit_message_text("❌ هیچ سروری برای خرید موجود نیست.")
-        return ConversationHandler.END
-
-    # اگر فقط یک پنل فعال است
-    if len(panels) == 1:
-        context.user_data['preset_purchase']['panel_id'] = panels[0].id
-        context.user_data['preset_purchase']['panel_name'] = panels[0].name
-
-        # If upgrade, skip username step
-        if upgrade_username:
-            return await _skip_to_confirm(update, context, upgrade_username)
-
-        text = f"🎯 *{format_plan_name(plan.name)}*\n"
-        text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-        text += "👤 لطفاً یک نام کاربری انتخاب کنید:\n\n"
-        text += "⚠️ قوانین:\n"
-        text += "▪️ بین 5 تا 20 کاراکتر\n"
-        text += "▪️ فقط حروف انگلیسی، اعداد و آندرلاین"
-
-        keyboard = [[CANCEL_BUTTON]]
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-
-        return ASK_USERNAME
-
-    # چند پنل فعال - انتخاب سرور
-    keyboard = [[InlineKeyboardButton(p.name, callback_data=f"preset_panel_{p.id}")] for p in panels]
-    keyboard.append([CANCEL_BUTTON])
-
-    text = f"🎯 *{format_plan_name(plan.name)}*\n"
+    text = f"🌐 *{selected_panel_name}*\n" if selected_panel_name else ""
+    text += f"🎯 *{format_plan_name(plan.name)}*\n"
     text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    text += f"📦 حجم: *{plan.volume_gb} گیگابایت*\n"
-    text += f"⏳ مدت: *{plan.duration_days} روز*\n"
-    text += f"💰 قیمت: *{plan.price:,} تومان*\n\n"
-    text += "━━━━━━━━━━━━━━━━━━━━\n"
-    text += "🌐 لطفاً سرور مورد نظر را انتخاب کنید:"
+    text += "👤 لطفاً یک نام کاربری انتخاب کنید:\n\n"
+    text += "⚠️ قوانین:\n"
+    text += "▪️ بین 5 تا 20 کاراکتر\n"
+    text += "▪️ فقط حروف انگلیسی، اعداد و آندرلاین"
 
+    keyboard = [[CANCEL_BUTTON]]
     await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
 
-    return SELECT_PANEL
+    return ASK_USERNAME
 
 
 async def select_panel_ask_username(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -401,7 +411,8 @@ async def cancel_preset_purchase(update: Update, context: ContextTypes.DEFAULT_T
     # برگشت به لیست دسته‌ها
     from database.crud import preset_category as crud_category
 
-    categories = await crud_category.get_categories_with_plans()
+    panel_id = context.user_data.get('selected_panel_id')
+    categories = await crud_category.get_categories_with_plans(panel_id=panel_id)
 
     if not categories:
         await query.edit_message_text("❌ خرید لغو شد.")

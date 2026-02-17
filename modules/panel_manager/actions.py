@@ -198,9 +198,20 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
         if is_menu_button or text == translator.get("keyboards.panel_management.add_panel") or text == translator.get("keyboards.panel_management.back_to_settings") or text == translator.get("keyboards.general.back_to_main_menu"):
             context.user_data.pop('edit_panel_step', None)
             context.user_data.pop('edit_panel_id', None)
+            context.user_data.pop('edit_panel_new_name', None)
             context.user_data.pop('edit_panel_new_url', None)
             context.user_data.pop('edit_panel_new_user', None)
             # Fall through to normal handling below
+        elif step == 'name':
+            context.user_data['edit_panel_new_name'] = text
+            context.user_data['edit_panel_step'] = 'url'
+            panel = await crud_panel.get_panel_by_id(panel_id)
+            await update.message.reply_text(
+                f"مرحله ۲/۴: <b>آدرس جدید</b> را وارد کنید:\n"
+                f"(اگر تغییر نمیکنه، همین رو بفرستید: <code>{panel.api_url}</code>)",
+                parse_mode=ParseMode.HTML
+            )
+            return
 
         elif step == 'url':
             if not text.startswith(('http://', 'https://')):
@@ -211,7 +222,7 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             context.user_data['edit_panel_new_url'] = text.rstrip('/')
             context.user_data['edit_panel_step'] = 'username'
             await update.message.reply_text(
-                "مرحله ۲/۳: <b>یوزرنیم جدید</b> را وارد کنید:\n"
+              "مرحله ۳/۴: <b>یوزرنیم جدید</b> را وارد کنید:\n"
                 "(اگر تغییر نمیکنه، یوزرنیم فعلی رو بفرستید)",
                 parse_mode=ParseMode.HTML
             )
@@ -221,7 +232,7 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             context.user_data['edit_panel_new_user'] = text
             context.user_data['edit_panel_step'] = 'password'
             await update.message.reply_text(
-                "مرحله ۳/۳: <b>پسورد جدید</b> را وارد کنید:\n"
+              "مرحله ۴/۴: <b>پسورد جدید</b> را وارد کنید:\n"
                 "(اگر تغییر نمیکنه، پسورد فعلی رو بفرستید)",
                 parse_mode=ParseMode.HTML
             )
@@ -246,11 +257,14 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             from sqlalchemy import update as sql_update
             from database.models.panel_credential import PanelCredential
 
+            new_name = context.user_data.get('edit_panel_new_name', panel.name)
+
             async with get_session() as session:
                 await session.execute(
                     sql_update(PanelCredential)
                     .where(PanelCredential.id == panel_id)
                     .values(
+                        name=new_name,
                         api_url=new_url,
                         username=new_user,
                         password=new_pass
@@ -270,7 +284,7 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
 
             await update.message.reply_text(
                 f"✅ <b>اطلاعات پنل بروزرسانی شد</b>\n\n"
-                f"📛 <b>نام:</b> {html.escape(panel.name)}\n"
+                f"📛 <b>نام:</b> {html.escape(new_name)}\n"
                 f"🌐 <b>آدرس:</b> <code>{new_url}</code>\n"
                 f"👤 <b>یوزرنیم:</b> <code>{new_user}</code>\n"
                 f"🔑 <b>پسورد:</b> ✅ ذخیره شد\n\n"
@@ -841,7 +855,7 @@ async def edit_panel_url_start(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     context.user_data['edit_panel_id'] = panel_id
-    context.user_data['edit_panel_step'] = 'url'
+    context.user_data['edit_panel_step'] = 'name'
 
     text = (
         f"✏️ <b>ویرایش اطلاعات پنل</b>\n\n"
@@ -849,8 +863,8 @@ async def edit_panel_url_start(update: Update, context: ContextTypes.DEFAULT_TYP
         f"🌐 <b>آدرس:</b> <code>{panel.api_url}</code>\n"
         f"👤 <b>یوزرنیم:</b> <code>{panel.username}</code>\n"
         f"🔑 <b>پسورد:</b> <code>{'*' * len(panel.password)}</code>\n\n"
-        f"مرحله ۱/۳: <b>آدرس جدید</b> را وارد کنید:\n"
-        f"(اگر تغییر نمیکنه، همین رو بفرستید: <code>{panel.api_url}</code>)"
+        f"مرحله ۱/۴: <b>نام جدید پنل</b> را وارد کنید:\n"
+        f"(اگر تغییر نمیکنه، همین رو بفرستید: <code>{html.escape(panel.name)}</code>)"
     )
 
     keyboard = [[InlineKeyboardButton("❌ انصراف", callback_data="cancel_edit_url")]]
