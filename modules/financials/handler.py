@@ -195,6 +195,7 @@ def register(application: Application):
         CallbackQueryHandler(unlimited_categories_admin.link_plan_to_category, pattern=r'^unlimcat_link_'),
         CallbackQueryHandler(unlimited_categories_admin.unlink_plan_from_category, pattern=r'^unlimcat_unlink_'),
         CallbackQueryHandler(volumetric_plans_admin.manage_volumetric_plans_menu, pattern=r'^admin_manage_volumetric$'),
+        CallbackQueryHandler(volumetric_plans_admin.show_panel_volumetric_tiers, pattern=r'^vol_panel_'),
         CallbackQueryHandler(volumetric_plans_admin.confirm_delete_tier, pattern=r'^vol_delete_tier_'),
         CallbackQueryHandler(volumetric_plans_admin.execute_delete_tier, pattern=r'^vol_do_delete_tier_'),
         
@@ -211,6 +212,7 @@ def register(application: Application):
         CallbackQueryHandler(preset_plans_admin.confirm_delete_plan, pattern=r'^preset_delete_'),
         CallbackQueryHandler(preset_plans_admin.execute_delete_plan, pattern=r'^preset_do_delete_'),
         CallbackQueryHandler(preset_plans_admin.show_category_plans, pattern=r'^preset_cat_view_'),
+        CallbackQueryHandler(preset_plans_admin.show_category_plans, pattern=r'^preset_page_'),
         CallbackQueryHandler(preset_plans_admin.move_plan_up, pattern=r'^preset_up_'),
         CallbackQueryHandler(preset_plans_admin.move_plan_down, pattern=r'^preset_down_'),
 

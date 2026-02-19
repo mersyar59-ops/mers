@@ -57,7 +57,10 @@ main_menu_buttons = [
     _("keyboards.customer_main_menu.shop"),
     _("keyboards.customer_main_menu.my_services"),
     _("keyboards.customer_main_menu.connection_guide"),
+    _("keyboards.customer_main_menu.test_account"),
     _("keyboards.general.back_to_main_menu"), # دکمه مهم بازگشت
+    _("keyboards.general.back_to_admin_panel"), # دکمه بازگشت ادمین
+    _("keyboards.customer_main_menu.support_panel"), # دکمه پنل ادمین
     "🔙 بازگشت به منوی اصلی" # محض اطمینان
 ]
 # حذف مقادیر خالی و ساخت الگوی Regex
@@ -334,11 +337,12 @@ def register(app: Application):
         states={
             test_account_actions.ASK_USERNAME: [
                 MessageHandler(
-                    filters.TEXT & 
-                    ~filters.COMMAND & 
-                    ~filters.Regex(MAIN_MENU_REGEX) & 
-                    ~filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.test_account"))}$'), 
+                    filters.Regex(r'^[a-zA-Z][a-zA-Z0-9_]{2,31}$') & ~filters.Regex(MAIN_MENU_REGEX),
                     test_account_actions.get_username_and_create_account
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    end_conv_and_reroute
                 )
             ],
             test_account_actions.SHOWING_CONFIGS: [

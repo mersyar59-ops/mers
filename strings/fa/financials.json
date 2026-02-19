@@ -96,6 +96,8 @@
   },
   "financials_volumetric": {
     "menu_title": "💡 *مدیریت پلن‌های حجمی*\n\n",
+    "select_panel_title": "💡 *مدیریت پلن‌های حجمی*\n\nلطفاً پنل مورد نظر را انتخاب کنید:",
+"button_back_to_plan_mgmt": "🔙 بازگشت",
     "base_price_section": "⚙️ *قیمت نهایی بر اساس پلن‌های زمانی محاسبه می‌شود*\n\n",
     "price_toman": "`{price:,}` تومان",
     "not_set": "`تنظیم نشده`",

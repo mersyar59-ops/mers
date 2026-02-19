@@ -20,14 +20,45 @@ EDIT_TIER_NAME, EDIT_TIER_LIMIT, EDIT_TIER_PRICE, CONFIRM_TIER_EDIT = range(5, 9
 
 async def manage_volumetric_plans_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from shared.translator import _
+    from database.crud import panel_credential as crud_panel
     query = update.callback_query
     await query.answer()
 
+    panels = await crud_panel.get_all_panels()
+    if not panels:
+        await query.edit_message_text("❌ هیچ پنلی تعریف نشده است.")
+        return
+
+    text = _("financials_volumetric.select_panel_title")
+    keyboard_rows = []
+    for panel in panels:
+        keyboard_rows.append([
+            InlineKeyboardButton(f"🖥 {panel.name}", callback_data=f"vol_panel_{panel.id}")
+        ])
+    keyboard_rows.append([
+        InlineKeyboardButton(_("financials_volumetric.button_back_to_plan_mgmt"), callback_data="back_to_plan_management")
+    ])
+
+    await query.edit_message_text(text=text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.MARKDOWN)
+
+
+async def show_panel_volumetric_tiers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from shared.translator import _
+    from database.crud import panel_credential as crud_panel
+    query = update.callback_query
+    await query.answer()
+
+    panel_id = int(query.data.split('_')[-1])
+    context.user_data['vol_panel_id'] = panel_id
+
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    panel_name = panel.name if panel else "نامشخص"
+
     financial_settings = await crud_financial.load_financial_settings()
     base_price = financial_settings.base_daily_price if financial_settings else None
-    tiers = await crud_volumetric.get_all_pricing_tiers()
+    tiers = await crud_volumetric.get_all_pricing_tiers(panel_id=panel_id)
 
-    text = _("financials_volumetric.menu_title")
+    text = f"💡 *پلن‌های حجمی پنل: {panel_name}*\n\n"
     keyboard_rows = []
 
     base_price_str = _("financials_volumetric.price_toman", price=base_price) if base_price is not None else _("financials_volumetric.not_set")
@@ -47,11 +78,11 @@ async def manage_volumetric_plans_menu(update: Update, context: ContextTypes.DEF
                 InlineKeyboardButton(_("financials_volumetric.button_delete"), callback_data=f"vol_delete_tier_{tier.id}")
             ]
             keyboard_rows.append(action_buttons)
-    
+
     keyboard_rows.append([InlineKeyboardButton(" ", callback_data="noop")])
     keyboard_rows.append([InlineKeyboardButton(_("financials_volumetric.button_add_new_tier"), callback_data="vol_add_tier")])
-    keyboard_rows.append([InlineKeyboardButton(_("financials_settings.button_back_to_payment_methods"), callback_data="back_to_plan_management")])
-    
+    keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت به لیست پنل‌ها", callback_data="admin_manage_volumetric")])
+
     await query.edit_message_text(text=text, reply_markup=InlineKeyboardMarkup(keyboard_rows), parse_mode=ParseMode.MARKDOWN)
 
 async def prompt_for_base_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -81,7 +112,8 @@ async def start_add_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     from shared.translator import _
     query = update.callback_query
     await query.answer()
-    context.user_data['new_tier'] = {}
+    panel_id = context.user_data.get('vol_panel_id')
+    context.user_data['new_tier'] = {'panel_id': panel_id}
     text = _("financials_volumetric.add_tier_title") + _("financials_volumetric.step1_ask_name")
     await query.edit_message_text(text, parse_mode=ParseMode.MARKDOWN)
     return GET_TIER_NAME
@@ -137,10 +169,10 @@ async def save_new_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     query = update.callback_query
     await query.answer(_("financials_volumetric.saving"))
     tier_data = context.user_data.pop('new_tier', {})
-    
+
     await crud_volumetric.add_pricing_tier(tier_data)
     await query.edit_message_text(_("financials_volumetric.add_success"))
-    await manage_volumetric_plans_menu(update, context)
+    await show_panel_volumetric_tiers(update, context)
     return ConversationHandler.END
 
 async def cancel_add_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -149,7 +181,7 @@ async def cancel_add_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await query.answer()
     context.user_data.pop('new_tier', None)
     await query.edit_message_text(_("financials_volumetric.add_cancelled"))
-    await manage_volumetric_plans_menu(update, context)
+    await show_panel_volumetric_tiers(update, context)
     return ConversationHandler.END
 
 async def start_edit_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -247,7 +279,7 @@ async def save_edited_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     )
     
     await query.edit_message_text(_("financials_volumetric.edit_success"))
-    await manage_volumetric_plans_menu(update, context)
+    await show_panel_volumetric_tiers(update, context)
     return ConversationHandler.END
 
 async def cancel_edit_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -256,7 +288,7 @@ async def cancel_edit_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.answer()
     context.user_data.pop('edit_tier', None)
     await query.edit_message_text(_("financials_volumetric.edit_cancelled"))
-    await manage_volumetric_plans_menu(update, context)
+    await show_panel_volumetric_tiers(update, context)
     return ConversationHandler.END
 
 async def confirm_delete_tier(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -283,7 +315,7 @@ async def execute_delete_tier(update: Update, context: ContextTypes.DEFAULT_TYPE
     await query.answer(_("financials_volumetric.deleting"))
     await crud_volumetric.delete_pricing_tier(tier_id)
     await query.edit_message_text(_("financials_volumetric.delete_success"))
-    await manage_volumetric_plans_menu(update, context)
+    await show_panel_volumetric_tiers(update, context)
 
 edit_base_price_conv = ConversationHandler(
     entry_points=[CallbackQueryHandler(prompt_for_base_price, pattern='^vol_edit_base_price$')],

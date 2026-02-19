@@ -51,6 +51,10 @@ class PanelCredential(Base):
         default=True, 
         server_default="1"  # ✅ پنل‌های موجود = فعال
     )
+        # قیمت هر گیگ حجم اضافه (تومان)
+    data_topup_price_per_gb: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=2500
+    )
     def __repr__(self) -> str:
         # Accessing .value is still correct, it will return the string "MARZBAN", etc.
         return f"<PanelCredential(id={self.id}, name='{self.name}', type='{self.panel_type.value}')>"

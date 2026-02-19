@@ -139,7 +139,7 @@ class AutoRenewTask(BaseJob):
                 price = note.subscription_price or 0
         else:
             # پلن حجمی - محاسبه از پلن‌های آماده
-            price = round_price(await calculate_custom_price(data_limit_gb, duration))
+            price = round_price(await calculate_custom_price(data_limit_gb, duration, panel_id=panel_id))
 
         if not price or price <= 0:
             price = note.subscription_price or 0

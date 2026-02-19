@@ -11,10 +11,13 @@ from ..models.volumetric_tier import VolumetricTier
 LOGGER = logging.getLogger(__name__)
 
 
-async def get_all_pricing_tiers() -> List[VolumetricTier]:
-    """Retrieves all pricing tiers, sorted by their volume limit."""
+async def get_all_pricing_tiers(panel_id: int = None) -> List[VolumetricTier]:
+    """Retrieves pricing tiers, optionally filtered by panel_id."""
     async with get_session() as session:
-        stmt = select(VolumetricTier).order_by(VolumetricTier.volume_limit_gb.asc())
+        stmt = select(VolumetricTier)
+        if panel_id is not None:
+            stmt = stmt.where(VolumetricTier.panel_id == panel_id)
+        stmt = stmt.order_by(VolumetricTier.volume_limit_gb.asc())
         result = await session.execute(stmt)
         return list(result.scalars().all())
 

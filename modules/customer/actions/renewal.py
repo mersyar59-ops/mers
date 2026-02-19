@@ -11,6 +11,7 @@ from modules.marzban.actions.data_manager import normalize_username
 from shared.translator import _
 from database.crud import user_note as crud_user_note
 from database.crud import non_renewal_user as crud_non_renewal_user
+from database.crud import marzban_link as crud_marzban_link
 from modules.payment.actions.renewal import send_renewal_invoice_to_user
 
 LOGGER = logging.getLogger(__name__)
@@ -55,7 +56,9 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
             else:
                 new_price = round_price(note_data.subscription_price or 0) if note_data else 0
         else:
-            new_price = round_price(await calculate_custom_price(data_limit_gb, duration))
+            link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+            panel_id = link.panel_id if link else None
+            new_price = round_price(await calculate_custom_price(data_limit_gb, duration, panel_id=panel_id))
 
         if new_price > 0:
             keyboard_rows.append([
@@ -122,7 +125,9 @@ async def handle_renew_same_plan(update: Update, context: ContextTypes.DEFAULT_T
         else:
             new_price = round_price(note_data.subscription_price or 0) if note_data else 0
     else:
-        new_price = round_price(await calculate_custom_price(data_limit_gb, duration))
+        link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+        panel_id = link.panel_id if link else None
+        new_price = round_price(await calculate_custom_price(data_limit_gb, duration, panel_id=panel_id))
 
     if new_price <= 0:
         new_price = note_data.subscription_price or 0

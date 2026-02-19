@@ -559,23 +559,33 @@ async def calculate_price_and_confirm(update: Update, context: ContextTypes.DEFA
         await update.message.reply_text(_("customer.customer_service.invalid_number_input"))
         return PROMPT_FOR_DATA_AMOUNT
     
-    tiers = await crud_volumetric.get_all_pricing_tiers()
+    username = context.user_data.get('purchase_data_username')
+
+    # تعیین قیمت گیگ بر اساس پنل کاربر
+    link = await crud_marzban_link.get_link_with_panel_by_username(username)
+    panel = link.panel if link else None
+    panel_id = panel.id if panel else None
+
+    # خواندن قیمت از تیرهای حجمی پنل
+    tiers = await crud_volumetric.get_all_pricing_tiers(panel_id=panel_id)
+    if not tiers and panel_id:
+        tiers = await crud_volumetric.get_all_pricing_tiers()
     price_per_gb = 0
     if tiers:
         for tier in tiers:
             if volume_gb <= tier.volume_limit_gb:
                 price_per_gb = tier.price_per_gb
                 break
-        if price_per_gb == 0: price_per_gb = tiers[-1].price_per_gb
-    
+        if price_per_gb == 0:
+            price_per_gb = tiers[-1].price_per_gb
+
     if price_per_gb == 0:
         await update.message.reply_text(_("customer.customer_service.pricing_system_error"))
         return ConversationHandler.END
-    
+
     total_price = round_price(volume_gb * price_per_gb)
-    username = context.user_data.get('purchase_data_username')
     user_id = update.effective_user.id
-    
+
     # محاسبه پرداخت
     payment_info = await calculate_payment_details(user_id, total_price)
     

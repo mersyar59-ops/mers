@@ -76,16 +76,28 @@ async def manage_preset_plans_menu(update: Update, context: ContextTypes.DEFAULT
             parse_mode=ParseMode.MARKDOWN
         )
 async def show_category_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """نمایش پلن‌های یک دسته"""
+    """نمایش پلن‌های یک دسته با صفحه‌بندی"""
     query = update.callback_query
     await query.answer()
     
+    PLANS_PER_PAGE = 5
+
     # از callback یا از user_data
     if 'preset_cat_view_' in query.data:
         cat_id = int(query.data.split('_')[-1])
+        context.user_data['preset_page'] = 0
+    elif 'preset_page_' in query.data:
+        parts = query.data.split('_')
+        cat_id = int(parts[-2])
+        page = int(parts[-1])
+        context.user_data['preset_page'] = page
+        context.user_data['current_cat_id'] = cat_id
     else:
         cat_id = context.user_data.get('current_cat_id', 0)
     
+    context.user_data['current_cat_id'] = cat_id
+    page = context.user_data.get('preset_page', 0)
+
     plans = await crud_preset.get_all_preset_plans()
     
     # فیلتر پلن‌های این دسته
@@ -95,16 +107,25 @@ async def show_category_plans(update: Update, context: ContextTypes.DEFAULT_TYPE
     else:
         cat_plans = [p for p in plans if any(c.id == cat_id for c in p.categories)]
         cat_name = cat_plans[0].categories[0].name if cat_plans and cat_plans[0].categories else "نامشخص"
-    
+
+    total_plans = len(cat_plans)
+    total_pages = max(1, (total_plans + PLANS_PER_PAGE - 1) // PLANS_PER_PAGE)
+    page = min(page, total_pages - 1)
+
+    start = page * PLANS_PER_PAGE
+    end = start + PLANS_PER_PAGE
+    page_plans = cat_plans[start:end]
+
     text = f"📁 *پلن‌های {cat_name}*\n"
-    text += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    
+    text += "━━━━━━━━━━━━━━━━━━━━\n"
+    text += f"📄 صفحه {page + 1} از {total_pages} (کل: {total_plans} پلن)\n\n"
+
     keyboard_rows = []
-    
+
     if not cat_plans:
         text += "❌ پلنی در این دسته نیست.\n"
     else:
-        for plan in cat_plans:
+        for plan in page_plans:
             status = "✅" if plan.is_active else "❌"
             plan_text = f"{status} {plan.name}"
             keyboard_rows.append([InlineKeyboardButton(plan_text, callback_data=f"preset_view_{plan.id}")])
@@ -121,9 +142,18 @@ async def show_category_plans(update: Update, context: ContextTypes.DEFAULT_TYPE
                 InlineKeyboardButton("⬇️", callback_data=f"preset_down_{plan.id}")
             ])
             keyboard_rows.append([InlineKeyboardButton("─────────", callback_data="noop")])
-    
+
+    # دکمه‌های صفحه‌بندی
+    if total_pages > 1:
+        nav_buttons = []
+        if page > 0:
+            nav_buttons.append(InlineKeyboardButton("◀️ قبلی", callback_data=f"preset_page_{cat_id}_{page - 1}"))
+        if page < total_pages - 1:
+            nav_buttons.append(InlineKeyboardButton("بعدی ▶️", callback_data=f"preset_page_{cat_id}_{page + 1}"))
+        keyboard_rows.append(nav_buttons)
+
     keyboard_rows.append([InlineKeyboardButton("🔙 بازگشت به لیست دسته‌ها", callback_data="admin_manage_preset")])
-    
+
     await query.edit_message_text(
         text=text,
         reply_markup=InlineKeyboardMarkup(keyboard_rows),

@@ -273,7 +273,7 @@ plan_name_settings_conv = ConversationHandler(
 
 
 async def back_to_main_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from shared.keyboards import get_settings_and_tools_keyboard
+    from modules.bot_settings.actions import _get_settings_and_tools_keyboard_with_plan_management as get_settings_and_tools_keyboard
     from shared.translator import _
 
     query = update.callback_query
