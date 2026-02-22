@@ -228,14 +228,27 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if context.args and len(context.args) > 0:
             arg = context.args[0]
             if arg.startswith("link-"):
-                marzban_username_raw = arg.split('-', 1)[1]
+                parts = arg.split('-')
+                # Format: link-{username}-{panel_id} or legacy link-{username}
+                if len(parts) >= 3:
+                    marzban_username_raw = parts[1]
+                    try:
+                        panel_id_to_link = int(parts[-1])
+                    except ValueError:
+                        panel_id_to_link = None
+                        marzban_username_raw = arg.split('-', 1)[1]
+                else:
+                    marzban_username_raw = arg.split('-', 1)[1]
+                    panel_id_to_link = None
+
                 marzban_username_normalized = normalize_username(marzban_username_raw)
                 user_panel_data = await get_user_data(marzban_username_normalized)
-                
+
                 if not user_panel_data:
                     await update.message.reply_text(_("marzban.linking.user_not_found"))
                 else:
-                    panel_id_to_link = user_panel_data.get('panel_id')
+                    if not panel_id_to_link:
+                        panel_id_to_link = user_panel_data.get('panel_id')
                     if not panel_id_to_link:
                         all_panels = await crud_panel.get_all_panels()
                         if all_panels: panel_id_to_link = all_panels[0].id

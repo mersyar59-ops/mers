@@ -627,7 +627,8 @@ async def add_user_create(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             bot_info = await context.bot.get_me()
             link_message = translator.get("marzban.linking.copy_link",
                 bot_username=bot_info.username,
-                username=marzban_username
+                username=marzban_username,
+                panel_id=panel_id
             )
             await context.bot.send_message(
                 chat_id=admin_user.id,

@@ -10,6 +10,12 @@ from shared.keyboards import get_back_to_main_menu_keyboard
 from modules.marzban.actions.display import show_user_details_panel
 from shared.panel_utils import get_user_data_from_panels as get_user_data
 from config import config
+import logging
+from database.crud import panel_credential as crud_panel
+from database.crud import template_config as crud_template
+from shared import panel_utils
+
+LOGGER = logging.getLogger(__name__)
 
 # Conversation state
 GET_CUSTOMER_ID = 99
@@ -83,9 +89,11 @@ async def process_linking_input(update: Update, context: ContextTypes.DEFAULT_TY
         await update.message.reply_text(_("marzban.linking.invalid_input"))
         return GET_CUSTOMER_ID
 
-    # --- 2. Save to database ---
+    # --- 2. Get panel_id from current selected panel ---
     panel_id = context.user_data.get('selected_panel_id')
-    
+    LOGGER.info(f"[Linking] Linking user '{username}' to panel_id={panel_id}")
+
+    # --- 3. Save to database ---
     await crud_marzban_link.create_or_update_link(
         marzban_username=username,
         telegram_user_id=target_id,

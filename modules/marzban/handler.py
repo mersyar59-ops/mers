@@ -181,6 +181,12 @@ def register(application: Application) -> None:
     )
 
     # --- Conversation: Edit Note / Price ---
+    async def _note_fallback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Ends note conversation when user clicks any other inline button."""
+        context.user_data.pop('note_username', None)
+        context.user_data.pop('note_details', None)
+        return ConversationHandler.END
+
     note_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(note.prompt_for_note_details, pattern=r'^note_')],
         states={
@@ -202,8 +208,12 @@ def register(application: Application) -> None:
                 MessageHandler(filters.TEXT & ~filters.COMMAND, note.get_price_and_save_note)
             ],
         },
-        fallbacks=universal_admin_fallback,
-        conversation_timeout=600,
+        fallbacks=[
+            *universal_admin_fallback,
+            CallbackQueryHandler(_note_fallback_callback),
+        ],
+        conversation_timeout=120,
+        allow_reentry=True,
     )
     
     # --- Conversation: Add Days ---

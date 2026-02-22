@@ -93,8 +93,16 @@ async def get_data_limit_and_ask_next(update: Update, context: ContextTypes.DEFA
     else:
         # Volume plan - calculate price automatically
         from shared.financial_utils import calculate_custom_price
+        from database.crud import marzban_link as crud_marzban_link
         duration = context.user_data['note_details'].get('duration', 30)
-        suggested_price = await calculate_custom_price(data_limit, duration)
+        username = context.user_data.get('note_username')
+        panel_id = None
+        if username:
+            link = await crud_marzban_link.get_link_with_panel_by_username(username)
+            panel_id = link.panel_id if link else context.user_data.get('selected_panel_id')
+        if not panel_id:
+            panel_id = context.user_data.get('selected_panel_id')
+        suggested_price = await calculate_custom_price(data_limit, duration, panel_id=panel_id)
         context.user_data['note_details']['suggested_price'] = suggested_price
 
         message = _("marzban.marzban_note.datalimit_saved", datalimit=data_limit)

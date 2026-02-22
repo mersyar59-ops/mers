@@ -101,7 +101,13 @@ async def get_all_marzban_links_map() -> Dict[str, int]:
         stmt = select(MarzbanTelegramLink.marzban_username, MarzbanTelegramLink.telegram_user_id)
         result = await session.execute(stmt)
         return {row.marzban_username: row.telegram_user_id for row in result.all()}
-
+async def get_username_panel_map() -> Dict[str, int]:
+    """Returns a dictionary mapping marzban_username to panel_id."""
+    async with get_session() as session:
+        stmt = select(MarzbanTelegramLink.marzban_username, MarzbanTelegramLink.panel_id)
+        result = await session.execute(stmt)
+        return {row.marzban_username: row.panel_id for row in result.all()}
+    
 async def get_all_auto_renew_links() -> List[MarzbanTelegramLink]:
     """Retrieves all links that have auto-renew enabled."""
     async with get_session() as session:

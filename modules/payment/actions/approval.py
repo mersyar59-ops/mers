@@ -141,6 +141,16 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     # ✅ چک کردن آیا این تمدید با پلن جدید است
     is_upgrade = plan_details.get('is_upgrade', False)
 
+    # Check if panel actually changed (user exists on different panel)
+    is_panel_change = False
+    old_panel_id = None
+    if is_upgrade:
+        link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
+        if link and link.panel_id != panel_id:
+            is_panel_change = True
+            old_panel_id = link.panel_id
+            LOGGER.info(f"[Upgrade] Panel change detected: {link.panel_id} -> {panel_id}, will migrate user")
+
     if not all([marzban_username, data_limit_gb is not None, duration_days is not None, price is not None]):
         await query.edit_message_caption(caption=f"{query.message.caption}\n\n{_('financials_payment.error_incomplete_plan_details')}")
         return
@@ -150,7 +160,59 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
         if not api:
             raise Exception(f"Could not create API object for panel ID {panel_id}.")
 
-        if is_upgrade:
+        if is_panel_change:
+            # ✅ Safety check
+            if not marzban_username or not old_panel_id:
+                raise Exception("Safety check failed: missing username or old_panel_id for panel migration.")
+
+            import copy
+            from database.crud import template_config as crud_template
+
+            # Step 1: Load template config from NEW panel
+            new_template = await crud_template.load_template_config(panel_id)
+            if not new_template or not new_template.inbounds:
+                raise Exception(f"Template config not found for new panel {panel_id}.")
+
+            # Step 2: Get user data from OLD panel
+            old_api = await _get_api_for_panel(old_panel_id)
+            if not old_api:
+                raise Exception(f"Could not connect to old panel {old_panel_id}.")
+
+            user_data = await old_api.get_user_data(marzban_username)
+            if not user_data:
+                raise Exception(f"User '{marzban_username}' not found on old panel {old_panel_id}.")
+
+            # Step 3: Update inbounds & proxies from new template (sub link stays the same!)
+            new_proxies = copy.deepcopy(new_template.proxies or {})
+            for proto in ['vless', 'vmess']:
+                if proto in new_proxies and 'id' in new_proxies[proto]:
+                    del new_proxies[proto]['id']
+
+            settings = {
+                "inbounds": new_template.inbounds,
+                "proxies": new_proxies,
+                "data_limit": int(data_limit_gb * 1024 * 1024 * 1024) if data_limit_gb > 0 else 0,
+                "status": "active",
+            }
+
+            # Set expiry
+            import datetime
+            now_ts = int(datetime.datetime.now().timestamp())
+            settings["expire"] = now_ts + (duration_days * 24 * 60 * 60)
+
+            if max_ips and max_ips > 0:
+                settings["limit_ip"] = max_ips
+
+            success, result = await old_api.modify_user(marzban_username, settings)
+            if not success:
+                raise Exception(f"Failed to update user '{marzban_username}': {result}")
+
+            # Step 4: Reset traffic
+            await old_api.reset_user_traffic(marzban_username)
+
+            LOGGER.info(f"[Upgrade] Successfully migrated user '{marzban_username}' inbounds from panel {old_panel_id} to {panel_id}")
+
+        elif is_upgrade and not is_panel_change:
             # ✅ تمدید با پلن جدید - فقط تنظیمات رو تغییر بده
             # وضعیت فعلی کاربر رو حفظ کن (اگه on_hold بود، on_hold بمونه)
             user_data = await api.get_user_data(marzban_username)
@@ -274,7 +336,7 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
                 break
     await crud_user_note.create_or_update_user_note(**note_kwargs)
     
-    if not is_upgrade:
+    if not is_upgrade or is_panel_change:
         LOGGER.info(f"Creating marzban link: username={marzban_username}, customer_id={customer_id}, panel_id={panel_id}")
         link_result = await crud_marzban_link.create_or_update_link(marzban_username, customer_id, panel_id)
         LOGGER.info(f"Link creation result: {link_result}")
@@ -300,8 +362,56 @@ async def _approve_new_user_creation(context: ContextTypes.DEFAULT_TYPE, invoice
     customer_keyboard = await get_customer_main_menu_keyboard(customer_id)
 
     try:
-        if is_upgrade:
-            # پیام تمدید با پلن جدید
+        if is_panel_change:
+            # ✅ پنل عوض شده - چک کن لینک ساب تغییر کرده یا نه
+            old_panel = await crud_panel.get_panel_by_id(old_panel_id)
+            new_panel = await crud_panel.get_panel_by_id(panel_id)
+            old_sub = getattr(old_panel, 'sub_domain', '') or ''
+            new_sub = getattr(new_panel, 'sub_domain', '') or ''
+
+            if old_sub == new_sub and old_sub:
+                # لینک ساب یکیه - فقط refresh کنه
+                volume_text = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} گیگابایت"
+                await context.bot.send_message(
+                    chat_id=customer_id,
+                    text=f"✅ سرویس <code>{marzban_username}</code> به <b>{panel_name}</b> ارتقا یافت.\n\n"
+                         f"📦 حجم: {volume_text}\n"
+                         f"⏳ مدت: {duration_days} روز\n\n"
+                         f"🔄 لطفاً اپ خود را refresh کنید تا کانفیگ‌های جدید دریافت شود.",
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=customer_keyboard,
+                )
+            else:
+                # لینک ساب فرق داره - لینک جدید ارسال بشه
+                subscription_url = new_user_data.get('subscription_url', '')
+                if subscription_url.startswith("/") and not subscription_url.startswith("http"):
+                    if hasattr(new_panel, 'sub_domain') and new_panel.sub_domain:
+                        base = new_panel.sub_domain.rstrip("/")
+                        if not base.startswith("http"):
+                            base = f"https://{base}"
+                    else:
+                        base = new_panel.api_url.rstrip("/")
+                    subscription_url = f"{base}{subscription_url}"
+
+                volume_text = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} گیگابایت"
+                qr_image = qrcode.make(subscription_url)
+                bio = io.BytesIO(); bio.name = 'qrcode.png'; qr_image.save(bio, 'PNG'); bio.seek(0)
+
+                caption = (f"✅ سرویس <code>{marzban_username}</code> به <b>{panel_name}</b> ارتقا یافت.\n\n"
+                           f"📦 حجم: {volume_text}\n"
+                           f"⏳ مدت: {duration_days} روز\n\n"
+                           f"🔗 لینک اشتراک جدید:\n<code>{subscription_url}</code>")
+
+                await context.bot.send_photo(
+                    chat_id=customer_id,
+                    photo=bio,
+                    caption=caption,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=customer_keyboard,
+                )
+
+        elif is_upgrade:
+            # پیام تمدید با پلن جدید (پنل عوض نشده)
             volume_text = _("marzban_display.unlimited") if data_limit_gb == 0 else f"{data_limit_gb} گیگابایت"
             await context.bot.send_message(
                 chat_id=customer_id,
@@ -713,7 +823,23 @@ async def approve_payment(update: Update, context: ContextTypes.DEFAULT_TYPE, au
     elif invoice_type in ["NEW_USER_CUSTOM", "NEW_USER_UNLIMITED", "NEW_USER_PRESET"]:
         await _approve_new_user_creation(context, invoice, query, admin_user)
     elif invoice_type == "RENEWAL":
-        await _approve_renewal(context, invoice, query, admin_user)
+        # Check if panel changed (upgrade to different server)
+        new_panel_id = plan_details.get('panel_id')
+        username_for_check = plan_details.get('username')
+        LOGGER.info(f"[RENEWAL] username={username_for_check}, new_panel_id={new_panel_id}")
+        if new_panel_id:
+            link = await crud_marzban_link.get_link_with_panel_by_username(username_for_check)
+            LOGGER.info(f"[RENEWAL] link found: {link is not None}, current_panel_id={link.panel_id if link else 'N/A'}")
+            if link and link.panel_id != new_panel_id:
+                LOGGER.info(f"[RENEWAL] Panel changed: {link.panel_id} -> {new_panel_id}, routing to _approve_new_user_creation")
+                plan_details['is_upgrade'] = True
+                await _approve_new_user_creation(context, invoice, query, admin_user)
+            else:
+                LOGGER.info(f"[RENEWAL] Same panel, routing to _approve_renewal")
+                await _approve_renewal(context, invoice, query, admin_user)
+        else:
+            LOGGER.info(f"[RENEWAL] No panel_id in plan_details, routing to _approve_renewal")
+            await _approve_renewal(context, invoice, query, admin_user)
     else:
         await _approve_legacy(context, invoice, query, admin_user)
 

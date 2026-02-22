@@ -47,14 +47,18 @@ async def handle_renewal_request(update: Update, context: ContextTypes.DEFAULT_T
         duration = note_data.subscription_duration or 30
         data_limit_gb = note_data.subscription_data_limit_gb or 0
 
-        # For unlimited plans, use plan price or stored price
-        if data_limit_gb == 0:
+        # Priority: admin price > calculated price
+        admin_price = note_data.subscription_price if note_data else None
+
+        if admin_price and admin_price > 0:
+            new_price = round_price(admin_price)
+        elif data_limit_gb == 0:
             if note_data and getattr(note_data, 'unlimited_plan_id', None):
                 from database.crud import unlimited_plan as crud_unlimited
                 uplan = await crud_unlimited.get_unlimited_plan_by_id(note_data.unlimited_plan_id)
                 new_price = round_price(uplan.price) if uplan else 0
             else:
-                new_price = round_price(note_data.subscription_price or 0) if note_data else 0
+                new_price = 0
         else:
             link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
             panel_id = link.panel_id if link else None
@@ -116,14 +120,18 @@ async def handle_renew_same_plan(update: Update, context: ContextTypes.DEFAULT_T
     duration = note_data.subscription_duration or 30
     data_limit_gb = note_data.subscription_data_limit_gb or 0
 
-    # For unlimited plans, use plan price or stored price
-    if data_limit_gb == 0:
+    # Priority: admin price > calculated price
+    admin_price = note_data.subscription_price if note_data else None
+
+    if admin_price and admin_price > 0:
+        new_price = round_price(admin_price)
+    elif data_limit_gb == 0:
         if note_data and getattr(note_data, 'unlimited_plan_id', None):
             from database.crud import unlimited_plan as crud_unlimited
             uplan = await crud_unlimited.get_unlimited_plan_by_id(note_data.unlimited_plan_id)
             new_price = round_price(uplan.price) if uplan else 0
         else:
-            new_price = round_price(note_data.subscription_price or 0) if note_data else 0
+            new_price = 0
     else:
         link = await crud_marzban_link.get_link_with_panel_by_username(marzban_username)
         panel_id = link.panel_id if link else None

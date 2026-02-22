@@ -339,6 +339,23 @@ async def _list_users_base(update: Update, context: ContextTypes.DEFAULT_TYPE, l
                     await message.edit_text(translator.get("marzban.marzban_display.panel_connection_error"))
                     return
 
+                # Filter users: linked users by panel_id, unlinked show in all panels
+                from database.crud import marzban_link as crud_link
+
+                username_panel_map = await crud_link.get_username_panel_map()
+
+                filtered_users = []
+                for u in all_users:
+                    uname = u.get('username', '')
+                    if uname in username_panel_map:
+                        # Linked user: only show in their panel
+                        if username_panel_map[uname] == panel_id:
+                            filtered_users.append(u)
+                    else:
+                        # Unlinked user: show in all panels
+                        filtered_users.append(u)
+                all_users = filtered_users
+
                 if list_type == 'warning':
                     warning_users = []
                     warning_status = translator.get("marzban.marzban_display.status_warning")
