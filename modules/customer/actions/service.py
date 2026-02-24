@@ -27,6 +27,7 @@ from database.crud import user_note as crud_user_note
 from database.crud import volumetric_tier as crud_volumetric
 from database.crud import financial_setting as crud_financial
 from modules.payment.actions.creation import create_and_send_invoice
+from shared.callback_types import SendReceipt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -627,7 +628,7 @@ async def calculate_price_and_confirm(update: Update, context: ContextTypes.DEFA
         price=total_price,
         has_sufficient_funds=payment_info['has_sufficient_funds'],
         show_discount=False,
-        receipt_callback="send_receipt_now",
+        receipt_callback=SendReceipt(invoice_id=invoice_obj.invoice_id).to_string(),
         cancel_callback=f"select_service_{username}"
     )
     

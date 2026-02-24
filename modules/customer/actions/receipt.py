@@ -216,19 +216,6 @@ async def handle_receipt_photo(update: Update, context: ContextTypes.DEFAULT_TYP
     caption += f"▫️ <b>قابل پرداخت: {round_price(payable_amount):,} تومان</b>\n"
     
     caption += "\n━━━━━━━━━━━━━━━━━━━━\n"
-    caption += "لطفاً پرداخت را تایید یا رد کنید."
-    # --- END: Building the new caption ---
-
-        # نمایش کد تخفیف اگه استفاده شده
-    discount_code = plan_details.get('discount_code')
-    if discount_code:
-        discount_amount = plan_details.get('discount_amount', 0)
-        caption += f"🏷 <b>کد تخفیف:</b> {discount_code}"
-        if discount_amount > 0:
-            caption += f" (-{int(discount_amount):,} تومان)"
-        caption += "\n"
-    
-    caption += "➖➖➖➖➖➖➖➖➖➖\n"
     caption += f"{_('customer.receipt.admin_footer')}"
     # --- END: Building the new caption ---
 
