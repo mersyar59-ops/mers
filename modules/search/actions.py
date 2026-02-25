@@ -147,11 +147,32 @@ async def _search_by_service_username(update: Update, context: ContextTypes.DEFA
             await update.message.reply_text(_("marzban_display.panel_connection_error"))
             return SEARCH_PROMPT
 
-        found_users = [
-            user for user in all_users 
-            if user.get('username') and isinstance(user.get('username'), str) 
-            and search_query_normalized in normalize_username(user['username'])
-        ]
+        # Get username to panel mapping
+        username_panel_map = await crud_marzban_link.get_username_panel_map()
+        
+        found_users = []
+        seen_usernames = set()  # Prevent duplicates
+        
+        for user in all_users:
+            username = user.get('username')
+            if not username or not isinstance(username, str):
+                continue
+            
+            if search_query_normalized not in normalize_username(username):
+                continue
+            
+            # Skip if already added (prevents duplicates from multiple panels)
+            if username.lower() in seen_usernames:
+                continue
+            
+            # If user is linked, only show from their linked panel
+            if username in username_panel_map:
+                user_panel_id = username_panel_map[username]
+                if user.get('panel_id') != user_panel_id:
+                    continue
+            
+            seen_usernames.add(username.lower())
+            found_users.append(user)
 
         if user_id not in config.AUTHORIZED_USER_IDS:
             my_managed_usernames = await crud_bot_managed_user.get_users_created_by(user_id)

@@ -129,20 +129,17 @@ class AutoRenewTask(BaseJob):
         from shared.financial_utils import calculate_custom_price
         from shared.invoice_utils import round_price
 
-        if data_limit_gb == 0:
-            # پلن نامحدود
-            if note.unlimited_plan_id:
+        # اول قیمت ثبت شده در user_notes (قیمت واقعی کاربر)
+        price = note.subscription_price or 0
+        
+        # اگه قیمت نبود، محاسبه کن
+        if price <= 0:
+            if data_limit_gb == 0 and note.unlimited_plan_id:
                 from database.crud import unlimited_plan as crud_unlimited
                 uplan = await crud_unlimited.get_unlimited_plan_by_id(note.unlimited_plan_id)
-                price = round_price(uplan.price) if uplan else note.subscription_price
-            else:
-                price = note.subscription_price or 0
-        else:
-            # پلن حجمی - محاسبه از پلن‌های آماده
-            price = round_price(await calculate_custom_price(data_limit_gb, duration, panel_id=panel_id))
-
-        if not price or price <= 0:
-            price = note.subscription_price or 0
+                price = round_price(uplan.price) if uplan else 0
+            elif data_limit_gb > 0:
+                price = round_price(await calculate_custom_price(data_limit_gb, duration, panel_id=panel_id))
 
         if price <= 0:
             self.logger.warning(f"No valid price for {username}")

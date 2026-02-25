@@ -104,6 +104,9 @@ class QuickCheckTask(BaseJob):
             if not link:
                 continue
 
+            if link.panel_id != panel.id:
+                continue
+
             note = await crud_user_note.get_user_note(username)
             if note and note.is_test_account:
                 continue
