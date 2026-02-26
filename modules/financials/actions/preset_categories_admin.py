@@ -456,6 +456,9 @@ async def execute_delete_category(update: Update, context: ContextTypes.DEFAULT_
 # ═══════════════════════════════════════════════════════════════
 
 add_category_conv = ConversationHandler(
+
+
+    name="financials_actions_add_category_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_category, pattern='^cat_add$')],
     states={
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_category_name)],
@@ -476,6 +479,9 @@ add_category_conv = ConversationHandler(
 )
 
 edit_category_conv = ConversationHandler(
+
+
+    name="financials_actions_edit_category_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_edit_category, pattern=r'^cat_edit_\d+$')],
     states={
         EDIT_NAME: [MessageHandler(filters.TEXT, get_new_category_name)],

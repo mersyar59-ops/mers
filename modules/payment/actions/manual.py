@@ -149,6 +149,9 @@ async def cancel_manual_invoice_conv(update: Update, context: ContextTypes.DEFAU
     return ConversationHandler.END
 
 manual_invoice_conv = ConversationHandler(
+
+
+    name="payment_actions_manual_invoice_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_manual_invoice_conv, pattern=f"^{StartManualInvoice.PREFIX}:")],
     states={GET_MANUAL_PRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, process_manual_price_and_send)]},
     fallbacks=[CommandHandler('cancel', cancel_manual_invoice_conv), CommandHandler('start', back_to_main_menu_action)],

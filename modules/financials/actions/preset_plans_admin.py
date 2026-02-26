@@ -839,6 +839,9 @@ async def execute_delete_plan(update: Update, context: ContextTypes.DEFAULT_TYPE
 # ═══════════════════════════════════════════════════════════════
 
 add_preset_plan_conv = ConversationHandler(
+
+
+    name="financials_actions_add_preset_plan_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_plan, pattern='^preset_add$')],
     states={
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_name)],
@@ -863,6 +866,9 @@ add_preset_plan_conv = ConversationHandler(
 )
 
 edit_preset_plan_conv = ConversationHandler(
+
+
+    name="financials_actions_edit_preset_plan_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_edit_plan, pattern=r'^preset_edit_\d+$')],
     states={
         EDIT_NAME: [MessageHandler(filters.TEXT, get_new_plan_name)],

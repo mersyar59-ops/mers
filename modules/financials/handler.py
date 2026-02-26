@@ -74,6 +74,8 @@ def register(application: Application):
 
     # --- Conversation Handler for Balance Management ---
     balance_management_conv = ConversationHandler(
+
+        name="financials_balance_management_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(balance_management.start_balance_management, pattern='^admin_manage_balance$')
         ],
@@ -95,6 +97,8 @@ def register(application: Application):
 
     # --- Conversation Handlers for Gift Management ---
     welcome_gift_conv = ConversationHandler(
+
+        name="financials_welcome_gift_conv", persistent=True,
         entry_points=[CallbackQueryHandler(gift.prompt_for_welcome_gift, pattern='^admin_gift_set_welcome$')],
         states={
             gift.GET_WELCOME_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, gift.save_welcome_gift)]
@@ -112,6 +116,9 @@ def register(application: Application):
     )
 
     universal_gift_conv = ConversationHandler(
+
+
+        name="financials_universal_gift_conv", persistent=True,
         entry_points=[CallbackQueryHandler(gift.prompt_for_universal_gift, pattern='^admin_gift_send_universal$')],
         states={
             gift.GET_UNIVERSAL_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, gift.prompt_for_gift_confirmation)],
@@ -130,6 +137,9 @@ def register(application: Application):
     )
 
     gift_management_conv = ConversationHandler(
+
+
+        name="financials_gift_management_conv", persistent=True,
         entry_points=[CallbackQueryHandler(gift.show_gift_management_menu, pattern='^admin_gift_management$')],
         states={
             gift.MENU: [

@@ -33,6 +33,9 @@ def register(application: Application) -> None:
     """Registers the redesigned guide management conversation handler."""
     
     guide_management_conv = ConversationHandler(
+
+    
+        name="guides_guide_management_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex('^📚 تنظیمات آموزش$'), admin_only_conv(start_guide_management))
         ],
@@ -76,7 +79,7 @@ def register(application: Application) -> None:
         ],
         per_user=True,
         per_chat=True,
-        name="guide_management_conversation"
+
     )
     
     application.add_handler(guide_management_conv)

@@ -109,6 +109,9 @@ async def back_to_wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE
     return ConversationHandler.END
 
 edit_amounts_conv = ConversationHandler(
+
+
+    name="financials_actions_edit_amounts_conv", persistent=True,
     entry_points=[CallbackQueryHandler(prompt_for_new_amounts, pattern='^wallet_edit_amounts$')],
     states={
         EDITING_AMOUNTS: [

@@ -40,6 +40,9 @@ def register(application: Application) -> None:
     BACK_TO_MAIN_REGEX = r'.*بازگشت به منوی اصلی.*'
 
     add_panel_conv = ConversationHandler(
+
+
+        name="panel_manager_add_panel_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{ADD_PANEL_TEXT}$'), admin_only_conv(panel_actions.start_add_panel_conv))],
         states={
             panel_actions.SELECT_PANEL_TYPE: [
@@ -73,6 +76,9 @@ def register(application: Application) -> None:
     )
 
     template_conv = ConversationHandler(
+
+
+        name="panel_manager_template_conv", persistent=True,
         entry_points=[CallbackQueryHandler(admin_only_conv(template.set_template_user_start), pattern=r'^set_template_')],
         states={
             template.SET_TEMPLATE_USER_PROMPT: [
@@ -89,6 +95,8 @@ def register(application: Application) -> None:
 
     # ✅ اضافه شده: ConversationHandler برای تنظیم پورت ساب
     sub_port_conv = ConversationHandler(
+
+        name="panel_manager_sub_port_conv", persistent=True,
         entry_points=[CallbackQueryHandler(admin_only(panel_actions.prompt_set_sub_port), pattern=r'^set_sub_port_')],
         states={
             SET_SUB_PORT: [
@@ -104,6 +112,8 @@ def register(application: Application) -> None:
         conversation_timeout=300
     )
     sub_base_url_conv = ConversationHandler(
+
+        name="panel_manager_sub_base_url_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(
                 admin_only(panel_actions.prompt_set_sub_base_url),
@@ -126,6 +136,9 @@ def register(application: Application) -> None:
     )
 
     sub_domain_conv = ConversationHandler(
+
+
+        name="panel_manager_sub_domain_conv", persistent=True,
         entry_points=[CallbackQueryHandler(admin_only(panel_actions.prompt_set_subscription), pattern=r'^set_subscription_')],
         states={
             201: [MessageHandler(filters.TEXT & ~filters.COMMAND, panel_actions.save_sub_domain)],
@@ -137,6 +150,10 @@ def register(application: Application) -> None:
 
 
     manage_panel_conv = ConversationHandler(
+
+
+
+        name="panel_manager_manage_panel_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{PANEL_MANAGEMENT_TEXT}$'), admin_only_conv(panel_actions.show_panel_management_menu))],
         states={
             MANAGE_PANEL_MENU: [

@@ -132,6 +132,9 @@ async def process_new_grace_period(update: Update, context: ContextTypes.DEFAULT
     return MENU
 
 reminder_settings_conv = ConversationHandler(
+
+
+    name="reminder_actions_reminder_settings_conv", persistent=True,
     entry_points=[],
     states={
         MENU: [

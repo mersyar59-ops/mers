@@ -288,6 +288,9 @@ async def execute_delete_tier(update: Update, context: ContextTypes.DEFAULT_TYPE
 # ═══════════════════════════════════════════════════════════════
 
 add_duration_tier_conv = ConversationHandler(
+
+
+    name="financials_actions_add_duration_tier_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_tier, pattern='^dur_add_tier$')],
     states={
         GET_TIER_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_tier_name)],
@@ -303,6 +306,9 @@ add_duration_tier_conv = ConversationHandler(
 )
 
 edit_duration_tier_conv = ConversationHandler(
+
+
+    name="financials_actions_edit_duration_tier_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_edit_tier, pattern=r'^dur_edit_tier_\d+$')],
     states={
         EDIT_TIER_NAME: [

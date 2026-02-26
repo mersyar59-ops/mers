@@ -183,6 +183,10 @@ async def save_financial_info(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 card_settings_conv = ConversationHandler(
+
+
+
+    name="financials_actions_card_settings_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_card_settings_conv, pattern=r'^admin_set_card_info$')],
     states={
         CARD_MENU: [
@@ -258,6 +262,10 @@ async def save_new_plan_name(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 plan_name_settings_conv = ConversationHandler(
+
+
+
+    name="financials_actions_plan_name_settings_conv", persistent=True,
     entry_points=[CallbackQueryHandler(show_plan_name_settings_menu, pattern='^admin_set_plan_names$')],
     states={
         PLAN_NAME_MENU: [
@@ -335,6 +343,10 @@ async def save_commission_rate(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 commission_settings_conv = ConversationHandler(
+
+
+
+    name="financials_actions_commission_settings_conv", persistent=True,
     entry_points=[CallbackQueryHandler(show_commission_settings, pattern=r'^admin_commission_settings$')],
     states={
         EDITING_COMMISSION: [

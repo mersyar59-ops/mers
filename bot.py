@@ -10,7 +10,7 @@ import platform
 from telegram import Update
 from telegram.ext import (
     Application, ApplicationBuilder, ContextTypes, MessageHandler,
-    CallbackQueryHandler, filters, TypeHandler, PicklePersistence
+    CallbackQueryHandler, filters, TypeHandler
 )
 from telegram.ext import CommandHandler
 from config import config
@@ -174,7 +174,22 @@ async def post_init(application: Application):
 
     from shared.callbacks import main_menu_fallback
     application.add_handler(CommandHandler("cancel", main_menu_fallback), group=1)
+    # Global error handler: catches any exception and resets to main menu
+    async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        from modules.general.actions import send_main_menu
+        LOGGER.error(f"Exception while handling update: {context.error}")
+        
+        if update and hasattr(update, 'effective_user') and update.effective_user:
+            try:
+                context.user_data.clear()
+                if hasattr(update, 'callback_query') and update.callback_query:
+                    await update.callback_query.answer("⚠️ خطایی رخ داد. به منوی اصلی برگشتید.", show_alert=True)
+                await send_main_menu(update, context)
+            except Exception as e:
+                LOGGER.error(f"Error in error handler: {e}")
 
+    application.add_error_handler(global_error_handler)
+    
     LOGGER.info("All handlers registered successfully.")
 
 
@@ -188,7 +203,8 @@ def main() -> None:
     LOGGER.info("===================================")
     LOGGER.info("ًںڑ€ Starting bot...")
 
-    persistence = PicklePersistence(filepath="bot_persistence.pickle")
+    from shared.db_persistence import MySQLPersistence
+    persistence = MySQLPersistence()
 
     application = (
         ApplicationBuilder()

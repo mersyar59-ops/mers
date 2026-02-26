@@ -28,6 +28,11 @@ def register(application: Application) -> None:
 
 
     add_admin_conv = ConversationHandler(
+
+
+
+
+        name="admin_manager_add_admin_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(actions.start_add_admin, pattern="^admin_manage_add$")
         ],
@@ -50,12 +55,11 @@ def register(application: Application) -> None:
         ],
         conversation_timeout=120,
         allow_reentry=True,
-        persistent=False,
-        name="add_admin_conv_v3"
     )
 
     # --- Commission Settings Conversation ---
     commission_conv = ConversationHandler(
+        name="admin_manager_commission_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(actions.prompt_commission_rate, pattern="^admin_set_commission_")
         ],
@@ -68,8 +72,7 @@ def register(application: Application) -> None:
             CommandHandler("cancel", actions.cancel_add_admin),
         ],
         conversation_timeout=120,
-        allow_reentry=True,
-        name="admin_commission_conv"
+        allow_reentry=True
     )
 
     application.add_handler(add_admin_conv)

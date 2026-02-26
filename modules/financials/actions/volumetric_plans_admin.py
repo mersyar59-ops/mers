@@ -318,11 +318,16 @@ async def execute_delete_tier(update: Update, context: ContextTypes.DEFAULT_TYPE
     await show_panel_volumetric_tiers(update, context)
 
 edit_base_price_conv = ConversationHandler(
+
+
+    name="financials_actions_edit_base_price_conv", persistent=True,
     entry_points=[CallbackQueryHandler(prompt_for_base_price, pattern='^vol_edit_base_price$')],
     states={GET_BASE_PRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, save_new_base_price)]},
     fallbacks=[]
 )
 add_tier_conv = ConversationHandler(
+
+    name="financials_actions_add_tier_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_tier, pattern='^vol_add_tier$')],
     states={
         GET_TIER_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_tier_name)],
@@ -336,6 +341,8 @@ add_tier_conv = ConversationHandler(
     fallbacks=[], conversation_timeout=600
 )
 edit_tier_conv = ConversationHandler(
+
+    name="financials_actions_edit_tier_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_edit_tier, pattern=r'^vol_edit_tier_')],
     states={
         EDIT_TIER_NAME: [CommandHandler('skip', get_new_tier_name), MessageHandler(filters.TEXT & ~filters.COMMAND, get_new_tier_name)],

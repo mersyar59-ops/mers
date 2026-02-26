@@ -336,6 +336,8 @@ async def toggle_plan_status(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 # ✅ آپدیت شده با GET_DURATION
 add_unlimited_plan_conv = ConversationHandler(
+
+    name="financials_actions_add_unlimited_plan_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_plan, pattern='^unlimplan_add_new$')],
     states={
         GET_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_plan_name)],

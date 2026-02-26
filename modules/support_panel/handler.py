@@ -65,6 +65,8 @@ def register(application: Application) -> None:
     # ADD USER CONVERSATION (for support admins)
     # -------------------------------------------------------------------------
     support_add_user_conv = ConversationHandler(
+
+        name="support_panel_support_add_user_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex(f"^{re.escape(add_user_text)}$"), add_user.add_user_start)
         ],

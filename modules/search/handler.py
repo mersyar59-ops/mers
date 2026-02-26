@@ -45,6 +45,8 @@ def register(application: Application) -> None:
     
     # --- ✨ The new unified ConversationHandler ✨ ---
     unified_search_conv = ConversationHandler(
+
+        name="search_unified_search_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex(f'^{SEARCH_USER_TEXT}$'), admin_only_conv(prompt_for_search))
         ],
@@ -105,7 +107,7 @@ def register(application: Application) -> None:
         conversation_timeout=600,
         # Allow other handlers (like our username click handler) to work
         block=False,
-        name="unified_search_and_manage_conv",
+
         allow_reentry=True
     )
 

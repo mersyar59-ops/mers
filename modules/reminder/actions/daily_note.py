@@ -323,6 +323,9 @@ async def back_to_admin_main(update: Update, context: ContextTypes.DEFAULT_TYPE)
 # ===== CONVERSATION HANDLER =====
 
 daily_notes_conv = ConversationHandler(
+
+
+    name="reminder_actions_daily_notes_conv", persistent=True,
     entry_points=[
         MessageHandler(filters.Regex(r"^🗒️ یادداشت‌های روزانه$"), daily_notes_menu),
         CallbackQueryHandler(daily_notes_menu_callback, pattern="^daily_notes_menu$"),

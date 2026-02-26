@@ -258,17 +258,30 @@ async def prompt_for_panel_selection(update: Update, context: ContextTypes.DEFAU
 async def select_panel_and_show_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from ..handler import USER_MENU
     from shared.translator import translator
+    from database.crud import panel_credential as crud_panel
+    from database.crud import user_session as crud_session
 
     panel_name = update.message.text
-    panel_map = context.user_data.get('panel_name_to_id_map', {})
-    panel_id = panel_map.get(panel_name)
+    user_id = update.effective_user.id
+    
+    # Always lookup from database (reliable after restart)
+    all_panels = await crud_panel.get_all_panels()
+    panel_id = None
+    for panel in all_panels:
+        if panel.name == panel_name:
+            panel_id = panel.id
+            break
 
     if not panel_id:
         await prompt_for_panel_selection(update, context)
         return ConversationHandler.END
 
+    # Save to both context and database
     context.user_data['selected_panel_id'] = panel_id
     context.user_data['selected_panel_name'] = panel_name
+    
+    # Persist to database for restart recovery
+    await crud_session.update_panel_selection(user_id, panel_id, panel_name)
 
     await show_user_management_menu(update, context)
     return USER_MENU

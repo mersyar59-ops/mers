@@ -397,6 +397,13 @@ async def back_to_main_menu_simple(update: Update, context: ContextTypes.DEFAULT
     was_in_customer_view = context.user_data.get('is_admin_in_customer_view', False)
     
     context.user_data.clear()
+
+        # Clear persistent session from database
+    try:
+        from database.crud import user_session as crud_session
+        await crud_session.clear_session(user.id)
+    except Exception:
+        pass
     
     is_super_admin = user.id in config.AUTHORIZED_USER_IDS
     

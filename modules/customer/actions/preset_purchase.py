@@ -645,6 +645,8 @@ async def _show_invoice_again_query(query, context: ContextTypes.DEFAULT_TYPE) -
 
 # Conversation Handler
 preset_purchase_conv = ConversationHandler(
+
+    name="customer_actions_preset_purchase_conv", persistent=True,
     entry_points=[
         CallbackQueryHandler(start_preset_purchase, pattern=r'^buy_preset_\d+$')
     ],

@@ -35,6 +35,8 @@ def register(application: Application) -> None:
     # Conversation: Bot Settings (maintenance, wallet, etc.)
     # ═══════════════════════════════════════════════════════════════
     bot_settings_conv = ConversationHandler(
+
+        name="bot_settings_bot_settings_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.settings_and_tools.bot_settings")}$'),
@@ -62,6 +64,8 @@ def register(application: Application) -> None:
     # Conversation: Log Channel ID
     # ═══════════════════════════════════════════════════════════════
     channel_id_conv = ConversationHandler(
+
+        name="bot_settings_channel_id_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.helper_tools.set_log_channel")}$'),
@@ -89,6 +93,8 @@ def register(application: Application) -> None:
     # Conversation: Forced Join Channel
     # ═══════════════════════════════════════════════════════════════
     forced_join_conv = ConversationHandler(
+
+        name="bot_settings_forced_join_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.helper_tools.set_forced_join_channel")}$'),
@@ -114,6 +120,8 @@ def register(application: Application) -> None:
     # Conversation: Start Text
     # ═══════════════════════════════════════════════════════════════
     start_text_conv = ConversationHandler(
+
+        name="bot_settings_start_text_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.bot_texts.set_start_text")}$'),
@@ -139,6 +147,8 @@ def register(application: Application) -> None:
     # Conversation: Gift Text
     # ═══════════════════════════════════════════════════════════════
     gift_text_conv = ConversationHandler(
+
+        name="bot_settings_gift_text_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.bot_texts.set_gift_text")}$'),
@@ -164,6 +174,8 @@ def register(application: Application) -> None:
     # Conversation: Test Account Settings
     # ═══════════════════════════════════════════════════════════════
     test_account_conv = ConversationHandler(
+
+        name="bot_settings_test_account_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{_("keyboards.helper_tools.test_account_settings")}$'),

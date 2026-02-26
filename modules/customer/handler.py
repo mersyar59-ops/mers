@@ -87,6 +87,9 @@ def register(app: Application):
 ]
 
     my_service_conv = ConversationHandler(
+
+
+        name="customer_my_service_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.my_services"))}$'), service.handle_my_service)],
         states={
             service.CHOOSE_SERVICE: [
@@ -128,6 +131,9 @@ def register(app: Application):
     )
     
     manual_purchase_conv = ConversationHandler(
+
+    
+        name="customer_manual_purchase_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_shop.assisted_purchase"))}$'), purchase.start_purchase_conversation)],
         states={
             purchase.GET_REQUEST_MESSAGE: [
@@ -144,6 +150,9 @@ def register(app: Application):
     )
     
     receipt_conv = ConversationHandler(
+
+    
+        name="customer_receipt_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(
                 receipt_actions.start_receipt_from_menu,
@@ -186,6 +195,10 @@ def register(app: Application):
 
 
     custom_purchase_conv = ConversationHandler(
+
+
+
+        name="customer_custom_purchase_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex(f'^{re.escape(_("keyboards.customer_shop.custom_volume_plan"))}$'), custom_purchase_actions.start_custom_purchase),
             CallbackQueryHandler(_gatekeeper(custom_purchase_actions.start_custom_purchase, not_in_builder_mode_filter), pattern=r'^shop_custom_volume$')
@@ -224,6 +237,9 @@ def register(app: Application):
     # ADD THIS ENTIRE BLOCK BACK
 
     unlimited_purchase_conv = ConversationHandler(
+
+
+        name="customer_unlimited_purchase_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{re.escape(_("keyboards.customer_shop.unlimited_volume_plan"))}$'), 
@@ -270,6 +286,9 @@ def register(app: Application):
     )
 
     wallet_conv = ConversationHandler(
+
+
+        name="customer_wallet_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.wallet_charge"))}$'),
@@ -324,6 +343,10 @@ def register(app: Application):
 
 
     test_account_conv = ConversationHandler(
+
+
+
+        name="customer_test_account_conv", persistent=True,
         entry_points=[
             MessageHandler(
                 filters.Regex(f'^{re.escape(_("keyboards.customer_main_menu.test_account"))}$'), 
@@ -367,6 +390,8 @@ def register(app: Application):
     )
         # Standalone data purchase conversation (for reminder notifications)
     standalone_data_purchase_conv = ConversationHandler(
+
+        name="customer_standalone_data_purchase_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(service.start_data_purchase, pattern=r'^purchase_data_')
         ],

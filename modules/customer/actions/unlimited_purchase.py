@@ -520,6 +520,9 @@ MAIN_MENU_REGEX = f'^({_("keyboards.customer_main_menu.shop")}|{_("keyboards.cus
 IGNORE_MAIN_MENU_FILTER = filters.TEXT & ~filters.COMMAND & ~filters.Regex(MAIN_MENU_REGEX)
 
 unlimited_purchase_conv = ConversationHandler(
+
+
+    name="customer_actions_unlimited_purchase_conv", persistent=True,
     entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.customer_shop.unlimited_volume_plan")}$'), start_unlimited_purchase)],
     states={
         SELECT_PANEL: [CallbackQueryHandler(select_panel_and_ask_username, pattern=r'^unlim_select_panel_\d+$')],

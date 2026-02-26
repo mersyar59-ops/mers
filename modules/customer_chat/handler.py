@@ -30,6 +30,8 @@ def register(application: Application) -> None:
     # 📨 CUSTOMER → ADMIN (دکمه پشتیبانی از منو)
     # -------------------------------------------------------------------------
     customer_chat_conv = ConversationHandler(
+
+        name="customer_chat_customer_chat_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex(f"^{re.escape(support_btn)}$"), show_support_contact),
         ],
@@ -52,6 +54,8 @@ def register(application: Application) -> None:
     # 🔁 CUSTOMER REPLY (دکمه پاسخ inline)
     # -------------------------------------------------------------------------
     customer_reply_conv = ConversationHandler(
+
+        name="customer_chat_customer_reply_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(start_customer_reply, pattern="^customer_reply_")
         ],
@@ -74,6 +78,8 @@ def register(application: Application) -> None:
     # 📝 ADMIN REPLY (دکمه پاسخ ادمین)
     # -------------------------------------------------------------------------
     admin_reply_conv = ConversationHandler(
+
+        name="customer_chat_admin_reply_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(start_admin_reply, pattern="^support_reply_")
         ],

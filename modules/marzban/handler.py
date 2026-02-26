@@ -120,6 +120,8 @@ def register(application: Application) -> None:
 
     # --- Nested Conversation: Add User ---
     add_user_conv_nested = ConversationHandler(
+
+        name="marzban_add_user_conv_nested", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{translator.get("keyboards.user_management.add_user")}$'), add_user.add_user_start)],
         states={
             add_user.GET_USERNAME: [
@@ -146,6 +148,8 @@ def register(application: Application) -> None:
    
     # --- Main Conversation: User Management ---
     user_management_conv = ConversationHandler(
+
+        name="marzban_user_management_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{USER_MANAGEMENT_TEXT}$') & admin_filter, display.prompt_for_panel_selection)],
         states={
             SELECT_PANEL: [
@@ -165,6 +169,8 @@ def register(application: Application) -> None:
 
     # --- Conversation: Add User For Customer ---
     add_user_for_customer_conv = ConversationHandler(
+
+        name="marzban_add_user_for_customer_conv", persistent=True,
         entry_points=[CallbackQueryHandler(add_user.add_user_for_customer_start, pattern=r'^create_user_for_')],
         states={
             SELECT_PANEL: [CallbackQueryHandler(add_user.select_panel_for_creation, pattern=r'^add_user_panel_')],
@@ -188,6 +194,9 @@ def register(application: Application) -> None:
         return ConversationHandler.END
 
     note_conv = ConversationHandler(
+
+
+        name="marzban_note_conv", persistent=True,
         entry_points=[CallbackQueryHandler(note.prompt_for_note_details, pattern=r'^note_')],
         states={
             note.GET_DURATION: [
@@ -218,6 +227,8 @@ def register(application: Application) -> None:
     
     # --- Conversation: Add Days ---
     add_days_conv = ConversationHandler(
+
+        name="marzban_add_days_conv", persistent=True,
         entry_points=[CallbackQueryHandler(modify_user.prompt_for_add_days, pattern=r'^add_days_')],
         states={
             modify_user.ADD_DAYS_PROMPT: [
@@ -231,6 +242,8 @@ def register(application: Application) -> None:
     
     # --- Conversation: Add Data ---
     add_data_conv = ConversationHandler(
+
+        name="marzban_add_data_conv", persistent=True,
         entry_points=[CallbackQueryHandler(modify_user.prompt_for_add_data, pattern=r'^add_data_')],
         states={
             modify_user.ADD_DATA_PROMPT: [
@@ -244,6 +257,8 @@ def register(application: Application) -> None:
 
     # --- Conversation: Linking User to Customer ---
     linking_conv = ConversationHandler(
+
+        name="marzban_linking_conv", persistent=True,
         entry_points=[
             CallbackQueryHandler(linking.start_linking_process, pattern='^link_customer_')
         ],
@@ -269,6 +284,7 @@ def register(application: Application) -> None:
 
     application.add_handler(MessageHandler(filters.Regex(f'^{translator.get("keyboards.admin_main_menu.customer_panel_view")}$') & admin_filter, switch_to_customer_view))
     
+       
     # --- Register Standalone Handlers ---
     standalone_handlers = [
         CallbackQueryHandler(display.show_status_legend, pattern=r'^show_status_legend$'),

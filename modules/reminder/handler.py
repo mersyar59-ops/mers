@@ -41,6 +41,9 @@ def register(application: Application) -> None:
     )
 
     complete_daily_notes_conv = ConversationHandler(
+
+
+        name="reminder_complete_daily_notes_conv", persistent=True,
         entry_points=daily_notes_conv.entry_points,
         states=daily_notes_conv.states,
         fallbacks=[

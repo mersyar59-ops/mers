@@ -435,6 +435,8 @@ async def cancel_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ConversationHandler
 add_discount_conv = ConversationHandler(
+
+    name="financials_actions_add_discount_conv", persistent=True,
     entry_points=[CallbackQueryHandler(start_add_discount, pattern=r'^discount_add_new$')],
     states={
         ASK_CODE: [

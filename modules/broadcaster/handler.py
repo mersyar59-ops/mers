@@ -10,6 +10,9 @@ def register(application: Application) -> None:
     """Registers all handlers for the broadcaster module."""
 
     message_builder_conv = ConversationHandler(
+
+
+        name="broadcaster_message_builder_conv", persistent=True,
         entry_points=[
             MessageHandler(filters.Regex(f'^{_("keyboards.broadcaster_menu.send_custom_all")}$'), admin_only_conv(actions.start_message_builder)),
             MessageHandler(filters.Regex(f'^{_("keyboards.broadcaster_menu.send_custom_single")}$'), admin_only_conv(actions.start_message_builder)),
@@ -54,6 +57,9 @@ def register(application: Application) -> None:
     )
     
     forwarder_conv = ConversationHandler(
+
+    
+        name="broadcaster_forwarder_conv", persistent=True,
         entry_points=[MessageHandler(filters.Regex(f'^{_("keyboards.broadcaster_menu.send_forward_all")}$'), admin_only_conv(forwarder.start_forward_broadcast))],
         states={
             forwarder.AWAITING_MESSAGE: [MessageHandler(filters.ALL & ~filters.COMMAND & ~filters.Regex(f'^{_("keyboards.broadcaster_menu.cancel_and_back")}$'), forwarder.ask_for_confirmation)],

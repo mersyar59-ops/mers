@@ -22,6 +22,7 @@ from .admin import Admin
 
 from .discount_code import DiscountCode, DiscountType
 from .user_alert import UserAlert, AlertType
+from .user_session import UserSession
 
 __all__ = [
     "Base", "User", "PanelCredential", "MarzbanTelegramLink",
@@ -30,6 +31,6 @@ __all__ = [
     "UnlimitedPlan", "UnlimitedPlanCategory", "unlimited_plan_category_link",
     "VolumetricTier", "DurationTier",
     "PresetCategory", "preset_plan_categories", "PresetPlan",
-    "AdminDailyNote", "BotSetting", "Admin",
+    "AdminDailyNote", "BotSetting", "Admin", "UserSession",
     "DiscountCode", "DiscountType", "UserAlert", "AlertType"
 ]
