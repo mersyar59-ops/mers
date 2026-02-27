@@ -229,6 +229,10 @@
   "validation_error": "❌ **خطای اعتبارسنجی** ❌\nکاربر `{username}` اطلاعات `proxies` یا `inbounds` معتبری ندارد و نمی‌تواند الگو باشد.",
   "success_title": "✅ **الگو با موفقیت تنظیم شد!**\n\n",
   "success_username": "▫️ **نام کاربری الگو:** `{username}`\n",
+  "no_template_to_delete": "❌ پنل <b>{panel_name}</b> تمپلتی نداره که حذف بشه.",
+"delete_success": "✅ تمپلت پنل <b>{panel_name}</b> با موفقیت حذف شد.",
+"delete_failed": "❌ خطا در حذف تمپلت پنل <b>{panel_name}</b>.",
+
   "success_inbounds": "▫️ **تعداد Inbounds کپی شده:** `{count}`\n",
   "success_proxies": "▫️ **تعداد Proxies کپی شده:** `{count}`\n\n",
   "success_footer": "از این پس، کاربران جدید با این مشخصات ساخته خواهند شد.",

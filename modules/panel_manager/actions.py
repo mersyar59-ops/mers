@@ -327,6 +327,10 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             InlineKeyboardButton(
                 translator.get("keyboards.helper_tools.set_template_user"),
                 callback_data=f"set_template_{panel_id}"
+            ),
+            InlineKeyboardButton(
+                translator.get("keyboards.helper_tools.delete_template_user"),
+                callback_data=f"delete_template_{panel_id}"
             )
         ],
         [
@@ -339,6 +343,12 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             InlineKeyboardButton(
                 visibility_text,
                 callback_data=f"toggle_visibility_{panel_id}"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                translator.get("keyboards.single_panel_management.transfer_users"),
+                callback_data=f"transfer_users_{panel_id}"
             )
         ],
         [
@@ -494,7 +504,7 @@ async def confirm_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=ParseMode.HTML
     )
-    return EDIT_PANEL_URL
+    return
 
 
 async def do_delete_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -874,3 +884,191 @@ async def edit_panel_url_start(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=ParseMode.HTML
     )
+async def start_transfer_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Shows list of target panels to transfer users to."""
+    query = update.callback_query
+    await query.answer()
+
+    source_panel_id = int(query.data.split('_')[-1])
+    source_panel = await crud_panel.get_panel_by_id(source_panel_id)
+
+    if not source_panel:
+        await query.edit_message_text(translator.get("panel_manager.transfer.source_not_found"))
+        return
+
+    # Count users on this panel
+    from database.crud import marzban_link as crud_link
+    user_count = await crud_link.count_links_for_panel(source_panel_id)
+
+    if user_count == 0:
+        await query.edit_message_text(
+            translator.get("panel_manager.transfer.no_users", panel_name=html.escape(source_panel.name))
+        )
+        return
+
+    # Get other panels of same type
+    all_panels = await crud_panel.get_all_panels()
+    target_panels = [p for p in all_panels if p.id != source_panel_id and p.panel_type == source_panel.panel_type]
+
+    if not target_panels:
+        await query.edit_message_text(
+            translator.get("panel_manager.transfer.no_target_panels", panel_type=source_panel.panel_type.value)
+        )
+        return
+
+    # Store source panel info
+    context.user_data['transfer_source_panel_id'] = source_panel_id
+    context.user_data['transfer_source_panel_name'] = source_panel.name
+    context.user_data['transfer_user_count'] = user_count
+
+    # Build keyboard with target panels
+    keyboard = []
+    for panel in target_panels:
+        keyboard.append([
+            InlineKeyboardButton(
+                f"📦 {panel.name}",
+                callback_data=f"transfer_to_{panel.id}"
+            )
+        ])
+    keyboard.append([
+        InlineKeyboardButton(
+            translator.get("panel_manager.transfer.cancel"),
+            callback_data="cancel_generic"
+        )
+    ])
+
+    await query.edit_message_text(
+        translator.get(
+            "panel_manager.transfer.select_target",
+            panel_name=html.escape(source_panel.name),
+            count=user_count
+        ),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def confirm_transfer_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Shows confirmation before transferring users."""
+    query = update.callback_query
+    await query.answer()
+
+    target_panel_id = int(query.data.split('_')[-1])
+    target_panel = await crud_panel.get_panel_by_id(target_panel_id)
+
+    source_panel_id = context.user_data.get('transfer_source_panel_id')
+    source_panel_name = context.user_data.get('transfer_source_panel_name')
+    user_count = context.user_data.get('transfer_user_count')
+
+    if not all([source_panel_id, source_panel_name, user_count, target_panel]):
+        await query.edit_message_text(translator.get("errors.generic_error_try_again"))
+        return
+
+    # Store target info
+    context.user_data['transfer_target_panel_id'] = target_panel_id
+    context.user_data['transfer_target_panel_name'] = target_panel.name
+
+    keyboard = [
+        [InlineKeyboardButton(
+            translator.get("panel_manager.transfer.confirm_yes"),
+            callback_data="do_transfer_users"
+        )],
+        [InlineKeyboardButton(
+            translator.get("panel_manager.transfer.confirm_no"),
+            callback_data="cancel_generic"
+        )]
+    ]
+
+    await query.edit_message_text(
+        translator.get(
+            "panel_manager.transfer.confirm_message",
+            count=user_count,
+            source=html.escape(source_panel_name),
+            target=html.escape(target_panel.name)
+        ),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def do_transfer_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Executes the user transfer between panels."""
+    query = update.callback_query
+    await query.answer()
+
+    source_panel_id = context.user_data.get('transfer_source_panel_id')
+    target_panel_id = context.user_data.get('transfer_target_panel_id')
+    source_panel_name = context.user_data.get('transfer_source_panel_name')
+    target_panel_name = context.user_data.get('transfer_target_panel_name')
+
+    if not all([source_panel_id, target_panel_id]):
+        await query.edit_message_text(translator.get("errors.generic_error_try_again"))
+        return
+
+    from database.crud import marzban_link as crud_link
+    from database.crud import user_note as crud_user_note
+    from shared.financial_utils import calculate_custom_price
+    from shared.invoice_utils import round_price
+
+    # Step 1: Get all users on source panel
+    from database.engine import get_session
+    from database.models.marzban_link import MarzbanTelegramLink
+    from sqlalchemy import select
+
+    async with get_session() as session:
+        stmt = select(MarzbanTelegramLink).where(
+            MarzbanTelegramLink.panel_id == source_panel_id
+        )
+        result = await session.execute(stmt)
+        links = list(result.scalars().all())
+
+    # Step 2: Update prices for each user
+    price_updated = 0
+    LOGGER.info(f"[TRANSFER] Found {len(links)} users to process")
+    for link in links:
+        LOGGER.info(f"[TRANSFER] Processing user: {link.marzban_username}")
+        note = await crud_user_note.get_user_note(link.marzban_username)
+        if note:
+            LOGGER.info(f"[TRANSFER] User {link.marzban_username}: volume={note.subscription_data_limit_gb}, duration={note.subscription_duration}, old_price={note.subscription_price}")
+        if note and note.subscription_data_limit_gb and note.subscription_duration:
+            try:
+                new_price = round_price(await calculate_custom_price(
+                    note.subscription_data_limit_gb,
+                    note.subscription_duration,
+                    panel_id=target_panel_id
+                ))
+                LOGGER.info(f"[TRANSFER] User {link.marzban_username}: new_price={new_price}")
+                await crud_user_note.create_or_update_user_note(
+                    marzban_username=link.marzban_username,
+                    price=new_price
+                )
+                LOGGER.info(f"[TRANSFER] User {link.marzban_username}: price updated successfully")
+                price_updated += 1
+            except Exception as e:
+                LOGGER.warning(f"[TRANSFER] Could not update price for {link.marzban_username}: {e}")
+        else:
+            LOGGER.warning(f"[TRANSFER] User {link.marzban_username}: skipped (no note or missing data)")
+
+    # Step 3: Transfer all links
+    migrated_count = await crud_link.migrate_users_to_new_panel(source_panel_id, target_panel_id)
+
+    if migrated_count > 0:
+        await query.edit_message_text(
+            translator.get(
+                "panel_manager.transfer.success_with_price",
+                count=migrated_count,
+                source=html.escape(source_panel_name),
+                target=html.escape(target_panel_name),
+                price_count=price_updated
+            ),
+            parse_mode=ParseMode.HTML
+        )
+    else:
+        await query.edit_message_text(
+            translator.get("panel_manager.transfer.failed")
+        )
+
+    # Clean up user data
+    for key in ['transfer_source_panel_id', 'transfer_source_panel_name',
+                'transfer_target_panel_id', 'transfer_target_panel_name', 'transfer_user_count']:
+        context.user_data.pop(key, None)

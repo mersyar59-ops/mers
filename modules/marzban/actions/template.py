@@ -227,3 +227,42 @@ async def set_template_user_process(update: Update, context: ContextTypes.DEFAUL
 
     context.user_data.clear()
     return ConversationHandler.END
+
+async def delete_template_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Delete template config for a panel."""
+    query = update.callback_query
+    await query.answer()
+
+    try:
+        panel_id = int(query.data.split('_')[-1])
+    except (ValueError, IndexError):
+        await query.edit_message_text(_("errors.invalid_callback_data"))
+        return
+
+    panel = await crud_panel.get_panel_by_id(panel_id)
+    if not panel:
+        await query.edit_message_text(_("panel_manager.delete.not_found"))
+        return
+
+    safe_panel_name = html.escape(panel.name)
+
+    template_config_obj = await crud_template.load_template_config(panel_id)
+    if not template_config_obj:
+        await query.edit_message_text(
+            _("marzban_template.no_template_to_delete", panel_name=safe_panel_name),
+            parse_mode=ParseMode.HTML
+        )
+        return
+
+    deleted = await crud_template.delete_template_config(panel_id)
+
+    if deleted:
+        await query.edit_message_text(
+            _("marzban_template.delete_success", panel_name=safe_panel_name),
+            parse_mode=ParseMode.HTML
+        )
+    else:
+        await query.edit_message_text(
+            _("marzban_template.delete_failed", panel_name=safe_panel_name),
+            parse_mode=ParseMode.HTML
+        )

@@ -115,5 +115,16 @@
     "test": "تست",
     "blocked": "مسدود",
     "active": "فعال"
-  }
+  },
+  "transfer": {
+    "user_not_found": "❌ کاربر یافت نشد.",
+    "no_target_panels": "❌ هیچ پنل دیگری از همین نوع وجود ندارد.",
+    "select_target": "🔄 <b>انتقال کاربر</b>\n\nکاربر: <code>{username}</code>\nپنل فعلی: <b>{panel_name}</b>\n\nپنل مقصد را انتخاب کنید:",
+    "confirm_message": "⚠️ <b>تأیید انتقال</b>\n\nآیا مطمئنید که کاربر <code>{username}</code> از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شود؟",
+    "confirm_yes": "✅ بله، انتقال بده",
+    "confirm_no": "❌ خیر، انصراف",
+    "success": "✅ کاربر <code>{username}</code> از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شد.",
+    "success_with_price": "✅ کاربر <code>{username}</code> از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شد.\n💰 قیمت با پنل جدید هماهنگ شد.",
+    "cancelled": "❌ انتقال لغو شد."
+}
 }

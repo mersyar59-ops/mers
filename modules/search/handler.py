@@ -12,7 +12,8 @@ from .display import (
     handle_block_toggle, handle_toggle_block, handle_coming_soon, handle_charge_wallet,
      handle_wallet_increase, handle_wallet_decrease, process_wallet_amount,
     handle_send_message, process_send_message,
-    show_tab_profile, show_tab_services, show_tab_financial, show_tab_note
+    show_tab_profile, show_tab_services, show_tab_financial, show_tab_note,
+    start_single_transfer, confirm_single_transfer, do_single_transfer, cancel_single_transfer
 )
 from shared.callbacks import search_back_to_main
 from shared.translator import _
@@ -80,6 +81,10 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(handle_wallet_increase, pattern="^wallet_increase_"),
                 CallbackQueryHandler(handle_wallet_decrease, pattern="^wallet_decrease_"),
                 CallbackQueryHandler(handle_send_message, pattern="^send_message_"),
+                CallbackQueryHandler(start_single_transfer, pattern="^transfer_single_[^t]"),
+                CallbackQueryHandler(confirm_single_transfer, pattern="^transfer_single_to_"),
+                CallbackQueryHandler(do_single_transfer, pattern="^do_single_transfer$"),
+                CallbackQueryHandler(cancel_single_transfer, pattern="^cancel_single_transfer$"),
             ],
 
             # --- State 3: Editing a user's note (from old user_info) ---

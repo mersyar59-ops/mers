@@ -357,11 +357,22 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     
     message_text = "\n".join(message_parts)
     
-    inline_keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
-        ]
+    # Build service buttons
+    service_buttons = []
+    for link in links:
+        service_buttons.append([
+            InlineKeyboardButton(
+                f"🔄 انتقال {link.marzban_username}",
+                callback_data=f"transfer_single_{link.marzban_username}"
+            )
+        ])
+    
+    # Add back button
+    service_buttons.append([
+        InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
     ])
+    
+    inline_keyboard = InlineKeyboardMarkup(service_buttons)
     
     await query.edit_message_text(message_text, reply_markup=inline_keyboard, parse_mode=ParseMode.MARKDOWN)
     return MAIN_MENU
@@ -823,3 +834,163 @@ async def process_wallet_amount(update: Update, context: ContextTypes.DEFAULT_TY
     
     context.user_data['target_user_id'] = target_user_id
     return await show_user_full_profile(update, context)
+
+async def start_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Start single user transfer to another panel."""
+    query = update.callback_query
+    await query.answer()
+    
+    username = query.data.replace("transfer_single_", "")
+    context.user_data['transfer_single_username'] = username
+    
+    # Get current panel
+    from database.crud import marzban_link as crud_link
+    from database.crud import panel_credential as crud_panel
+    
+    link = await crud_link.get_link_with_panel_by_username(username)
+    if not link:
+        await query.edit_message_text(_("user_info.transfer.user_not_found"))
+        return
+    
+    current_panel = link.panel
+    context.user_data['transfer_single_source_panel_id'] = current_panel.id
+    context.user_data['transfer_single_source_panel_name'] = current_panel.name
+    
+    # Get other panels of same type
+    all_panels = await crud_panel.get_all_panels()
+    target_panels = [p for p in all_panels if p.id != current_panel.id and p.panel_type == current_panel.panel_type]
+    
+    if not target_panels:
+        await query.edit_message_text(_("user_info.transfer.no_target_panels"))
+        return
+    
+    # Build keyboard
+    keyboard = []
+    for panel in target_panels:
+        keyboard.append([
+            InlineKeyboardButton(
+                f"📦 {panel.name}",
+                callback_data=f"transfer_single_to_{panel.id}"
+            )
+        ])
+    keyboard.append([
+        InlineKeyboardButton(_("user_info.buttons.cancel"), callback_data="cancel_single_transfer")
+    ])
+    
+    await query.edit_message_text(
+        _("user_info.transfer.select_target", username=username, panel_name=current_panel.name),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def confirm_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Confirm single user transfer."""
+    query = update.callback_query
+    await query.answer()
+    
+    target_panel_id = int(query.data.replace("transfer_single_to_", ""))
+    
+    from database.crud import panel_credential as crud_panel
+    target_panel = await crud_panel.get_panel_by_id(target_panel_id)
+    
+    username = context.user_data.get('transfer_single_username')
+    source_panel_name = context.user_data.get('transfer_single_source_panel_name')
+    
+    if not all([username, source_panel_name, target_panel]):
+        await query.edit_message_text(_("errors.generic_error_try_again"))
+        return
+    
+    context.user_data['transfer_single_target_panel_id'] = target_panel_id
+    context.user_data['transfer_single_target_panel_name'] = target_panel.name
+    
+    keyboard = [
+        [InlineKeyboardButton(_("user_info.transfer.confirm_yes"), callback_data="do_single_transfer")],
+        [InlineKeyboardButton(_("user_info.transfer.confirm_no"), callback_data="cancel_single_transfer")]
+    ]
+    
+    await query.edit_message_text(
+        _("user_info.transfer.confirm_message", username=username, source=source_panel_name, target=target_panel.name),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def do_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Execute single user transfer."""
+    query = update.callback_query
+    await query.answer()
+    
+    username = context.user_data.get('transfer_single_username')
+    target_panel_id = context.user_data.get('transfer_single_target_panel_id')
+    source_panel_name = context.user_data.get('transfer_single_source_panel_name')
+    target_panel_name = context.user_data.get('transfer_single_target_panel_name')
+    
+    if not all([username, target_panel_id]):
+        await query.edit_message_text(_("errors.generic_error_try_again"))
+        return
+    
+    from database.crud import marzban_link as crud_link
+    from database.crud import user_note as crud_user_note
+    from shared.financial_utils import calculate_custom_price
+    from shared.invoice_utils import round_price
+    from database.engine import get_session
+    from database.models.marzban_link import MarzbanTelegramLink
+    from sqlalchemy import update as sql_update
+    
+    # Step 1: Update price
+    note = await crud_user_note.get_user_note(username)
+    price_updated = False
+    if note and note.subscription_data_limit_gb and note.subscription_duration:
+        try:
+            new_price = round_price(await calculate_custom_price(
+                note.subscription_data_limit_gb,
+                note.subscription_duration,
+                panel_id=target_panel_id
+            ))
+            await crud_user_note.create_or_update_user_note(
+                marzban_username=username,
+                price=new_price
+            )
+            price_updated = True
+        except Exception as e:
+            pass
+    
+    # Step 2: Update panel_id
+    async with get_session() as session:
+        stmt = sql_update(MarzbanTelegramLink).where(
+            MarzbanTelegramLink.marzban_username == username
+        ).values(panel_id=target_panel_id)
+        await session.execute(stmt)
+        await session.commit()
+    
+    if price_updated:
+        await query.edit_message_text(
+            _("user_info.transfer.success_with_price", username=username, source=source_panel_name, target=target_panel_name),
+            parse_mode=ParseMode.HTML
+        )
+    else:
+        await query.edit_message_text(
+            _("user_info.transfer.success", username=username, source=source_panel_name, target=target_panel_name),
+            parse_mode=ParseMode.HTML
+        )
+    
+    # Clean up
+    for key in ['transfer_single_username', 'transfer_single_source_panel_id', 
+                'transfer_single_source_panel_name', 'transfer_single_target_panel_id', 
+                'transfer_single_target_panel_name']:
+        context.user_data.pop(key, None)
+
+
+async def cancel_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Cancel single transfer."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Clean up
+    for key in ['transfer_single_username', 'transfer_single_source_panel_id', 
+                'transfer_single_source_panel_name', 'transfer_single_target_panel_id', 
+                'transfer_single_target_panel_name']:
+        context.user_data.pop(key, None)
+    
+    await query.edit_message_text(_("user_info.transfer.cancelled"))

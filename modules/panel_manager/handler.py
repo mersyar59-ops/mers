@@ -178,6 +178,10 @@ def register(application: Application) -> None:
                 CallbackQueryHandler(cancel_and_remove_message, pattern=r'^cancel_generic$'),
                 CallbackQueryHandler(admin_only(panel_actions.toggle_test_panel_status), pattern=r'^toggle_test_panel_'),
                 CallbackQueryHandler(admin_only(panel_actions.toggle_panel_visibility), pattern=r'^toggle_visibility_'),
+                CallbackQueryHandler(admin_only(panel_actions.start_transfer_users), pattern=r'^transfer_users_'),
+                CallbackQueryHandler(admin_only(panel_actions.confirm_transfer_users), pattern=r'^transfer_to_'),
+                CallbackQueryHandler(admin_only(panel_actions.do_transfer_users), pattern=r'^do_transfer_users$'),
+                CallbackQueryHandler(admin_only(template.delete_template_user), pattern=r'^delete_template_'),
 
             ],
 

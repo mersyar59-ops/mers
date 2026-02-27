@@ -78,5 +78,19 @@
     "panel_not_specified": "❌ خطا: پنل مشخص نشده.",
     "delete_failed": "❌ خطا در حذف پنل: {error}",
     "invalid_callback_data": "❌ خطا: داده نامعتبر."
-  }
+  },
+
+"transfer": {
+    "source_not_found": "❌ پنل مبدأ یافت نشد.",
+    "no_users": "📭 پنل <b>{panel_name}</b> هیچ کاربری ندارد.",
+    "no_target_panels": "❌ هیچ پنل دیگری از نوع {panel_type} وجود ندارد.",
+    "select_target": "🔄 <b>انتقال کاربران</b>\n\nپنل مبدأ: <b>{panel_name}</b>\nتعداد کاربران: <b>{count}</b>\n\nپنل مقصد را انتخاب کنید:",
+    "cancel": "❌ انصراف",
+    "confirm_yes": "✅ بله، انتقال بده",
+    "confirm_no": "❌ خیر، انصراف",
+    "confirm_message": "⚠️ <b>تأیید انتقال</b>\n\nآیا مطمئنید که <b>{count}</b> کاربر از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شوند؟\n\n⚠️ این عمل قابل بازگشت نیست!",
+    "success_with_price": "✅ <b>انتقال موفق!</b>\n\n<b>{count}</b> کاربر از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شدند.\n💰 قیمت <b>{price_count}</b> کاربر با پنل جدید هماهنگ شد.",
+    "success": "✅ <b>انتقال موفق!</b>\n\n<b>{count}</b> کاربر از پنل <b>{source}</b> به پنل <b>{target}</b> منتقل شدند.",
+    "failed": "❌ خطا در انتقال کاربران. لطفاً دوباره تلاش کنید."
+}
 }

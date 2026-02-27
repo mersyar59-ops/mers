@@ -89,6 +89,7 @@
   "helper_tools": {
     "daily_automation": "⚙️ اتوماسیون روزانه",
     "set_template_user": "⚙️ تنظیم کاربر الگو",
+        "delete_template_user": "🗑 حذف کاربر الگو",
     "create_connect_link": "🔗 ایجاد لینک اتصال",
     "test_account_settings": "⚙️ تنظیم اکانت تست",
     "manage_admins": "🛡️ مدیریت ادمین‌ها",
@@ -207,6 +208,7 @@
   },
   "single_panel_management": {
     "connection_status": "📡 وضعیت اتصال",
+    "transfer_users": "🔄 انتقال کاربران به پنل دیگر",
     "delete_panel": "🗑 حذف پنل",
     "test_panel_status": "ارائه اکانت تست",
     "back_to_list": "🔙 بازگشت به لیست"

@@ -54,3 +54,23 @@ async def save_template_config(panel_id: int, config_data: Dict[str, Any]) -> bo
             await session.rollback()
             LOGGER.error(f"Failed to save template config for panel_id {panel_id}: {e}", exc_info=True)
             return False
+async def delete_template_config(panel_id: int) -> bool:
+    """
+    Deletes the template config for a specific panel.
+    """
+    async with get_session() as session:
+        try:
+            result = await session.execute(
+                delete(TemplateConfig).where(TemplateConfig.panel_id == panel_id)
+            )
+            await session.commit()
+            if result.rowcount > 0:
+                LOGGER.info(f"Successfully deleted template config for panel_id: {panel_id}")
+                return True
+            else:
+                LOGGER.warning(f"No template config found for panel_id: {panel_id}")
+                return False
+        except Exception as e:
+            await session.rollback()
+            LOGGER.error(f"Failed to delete template config for panel_id {panel_id}: {e}", exc_info=True)
+            return False
