@@ -337,9 +337,7 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             InlineKeyboardButton(
                 test_status_text,
                 callback_data=f"toggle_test_panel_{panel_id}"
-            )
-        ],
-        [
+            ),
             InlineKeyboardButton(
                 visibility_text,
                 callback_data=f"toggle_visibility_{panel_id}"
@@ -349,13 +347,14 @@ async def select_panel_from_reply(update: Update, context: ContextTypes.DEFAULT_
             InlineKeyboardButton(
                 translator.get("keyboards.single_panel_management.transfer_users"),
                 callback_data=f"transfer_users_{panel_id}"
-            )
-        ],
-        [
+            ),
             InlineKeyboardButton(
                 translator.get("keyboards.single_panel_management.delete_panel"),
                 callback_data=f"confirm_delete_panel_{panel_id}"
             )
+        ],
+        [
+            InlineKeyboardButton("❌ بستن", callback_data="cancel_generic")
         ]
     ]
 

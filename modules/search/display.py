@@ -285,40 +285,70 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     query = update.callback_query
     await query.answer()
     
-    target_user_id = int(query.data.split("_")[-1])
+    # Handle both tab click and pagination
+    if query.data.startswith("services_page_"):
+        parts = query.data.split("_")
+        current_page = int(parts[2])
+        target_user_id = int(parts[3])
+        context.user_data['services_page'] = current_page
+    else:
+        target_user_id = int(query.data.split("_")[-1])
+        current_page = context.user_data.get('services_page', 0)
+    
     context.user_data['target_user_id'] = target_user_id
     
     links = await crud_marzban_link.get_links_by_telegram_id_with_panel(target_user_id)
     
+    # Pagination settings
+    ITEMS_PER_PAGE = 10
+    total_links = len(links)
+    total_pages = max(1, (total_links + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE)
+    
+    # Ensure current_page is valid
+    if current_page >= total_pages:
+        current_page = 0
+        context.user_data['services_page'] = 0
+    
+    start_idx = current_page * ITEMS_PER_PAGE
+    end_idx = min(start_idx + ITEMS_PER_PAGE, total_links)
+    page_links = links[start_idx:end_idx]
+    
+    # Build message header
+    if total_pages > 1:
+        page_info = f" - صفحه {current_page + 1}/{total_pages}"
+    else:
+        page_info = ""
+    
     message_parts = [
         "╔══════════════════════════════════╗",
-        f"║  {_('user_info.services.title')} ({len(links)})",
+        f"║  {_('user_info.services.title')} ({total_links}){page_info}",
         "╠══════════════════════════════════╣",
     ]
     
     if not links:
         message_parts.append(f"║  {_('user_info.services.no_services')}")
     else:
-        tasks = [panel_utils.get_user_data_from_panels(link.marzban_username, link.panel_id) for link in links]
+        # Only fetch data for current page
+        tasks = [panel_utils.get_user_data_from_panels(link.marzban_username, link.panel_id) for link in page_links]
         results = await asyncio.gather(*tasks, return_exceptions=True)
-        
+
         for i, result in enumerate(results):
             if isinstance(result, Exception) or not result:
                 continue
-            
+
             service = result
             username = service.get("username", "N/A")
-            
+
             data_limit = service.get("data_limit") or 0
             used_traffic = service.get("used_traffic") or 0
-            
+
             if data_limit > 0:
                 remaining_gb = (data_limit - used_traffic) / GB_IN_BYTES
                 total_gb = data_limit / GB_IN_BYTES
                 data_text = f"{remaining_gb:.1f}/{total_gb:.0f} GB"
             else:
                 data_text = _("user_info.services.unlimited")
-            
+
             expire_ts = service.get("expire")
             if expire_ts and expire_ts > 0:
                 expire_date = datetime.fromtimestamp(expire_ts)
@@ -338,9 +368,9 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             else:
                 time_text = _("user_info.services.unlimited")
                 status_emoji = "🟢"
-            
-            panel_name = links[i].panel.name if links[i].panel else "—"
-            
+
+            panel_name = page_links[i].panel.name if page_links[i].panel else "—"
+
             # Get client info
             user_agent = service.get("sub_last_user_agent", "")
             online_at = service.get("online_at", "")
@@ -352,26 +382,105 @@ async def show_tab_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             message_parts.append(f"║     🖥️ {_escape_markdown(panel_name)}")
             message_parts.append(f"║     📲 {client_text} │ 🕐 {online_text}")
             message_parts.append("║  ─────────────────────")
-    
+
     message_parts.append("╚══════════════════════════════════╝")
-    
+
     message_text = "\n".join(message_parts)
-    
-    # Build service buttons
+
+    # Build 2-column layout for buttons
     service_buttons = []
-    for link in links:
-        service_buttons.append([
+    for i in range(0, len(page_links), 2):
+        row = [
             InlineKeyboardButton(
-                f"🔄 انتقال {link.marzban_username}",
-                callback_data=f"transfer_single_{link.marzban_username}"
+                f"🔄 {page_links[i].marzban_username}",
+                callback_data=f"transfer_single_{page_links[i].marzban_username}"
             )
+        ]
+        if i + 1 < len(page_links):
+            row.append(
+                InlineKeyboardButton(
+                    f"🔄 {page_links[i+1].marzban_username}",
+                    callback_data=f"transfer_single_{page_links[i+1].marzban_username}"
+                )
+            )
+        service_buttons.append(row)
+    
+    # Add pagination buttons
+    if total_pages > 1:
+        pagination_row = []
+        if current_page > 0:
+            pagination_row.append(
+                InlineKeyboardButton("◀️ قبلی", callback_data=f"services_page_{current_page - 1}_{target_user_id}")
+            )
+        pagination_row.append(
+            InlineKeyboardButton(f"📄 {current_page + 1}/{total_pages}", callback_data="noop")
+        )
+        if current_page < total_pages - 1:
+            pagination_row.append(
+                InlineKeyboardButton("بعدی ▶️", callback_data=f"services_page_{current_page + 1}_{target_user_id}")
+            )
+        service_buttons.append(pagination_row)
+    
+    # Add back button
+        service_buttons.append([
+            InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
         ])
+
+        inline_keyboard = InlineKeyboardMarkup(service_buttons)
+
+        await query.edit_message_text(message_text, reply_markup=inline_keyboard, parse_mode=ParseMode.MARKDOWN)
+        return MAIN_MENU
+    
+    # Build service buttons (2 columns, 10 per page)
+    ITEMS_PER_PAGE = 10
+    current_page = context.user_data.get('services_page', 0)
+    total_links = len(links)
+    total_pages = (total_links + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE
+    
+    # Get current page items
+    start_idx = current_page * ITEMS_PER_PAGE
+    end_idx = min(start_idx + ITEMS_PER_PAGE, total_links)
+    page_links = links[start_idx:end_idx]
+    
+    # Build 2-column layout
+    service_buttons = []
+    for i in range(0, len(page_links), 2):
+        row = [
+            InlineKeyboardButton(
+                f"🔄 {page_links[i].marzban_username}",
+                callback_data=f"transfer_single_{page_links[i].marzban_username}"
+            )
+        ]
+        if i + 1 < len(page_links):
+            row.append(
+                InlineKeyboardButton(
+                    f"🔄 {page_links[i+1].marzban_username}",
+                    callback_data=f"transfer_single_{page_links[i+1].marzban_username}"
+                )
+            )
+        service_buttons.append(row)
+    
+    # Add pagination buttons
+    if total_pages > 1:
+        pagination_row = []
+        if current_page > 0:
+            pagination_row.append(
+                InlineKeyboardButton("◀️ قبلی", callback_data=f"services_page_{current_page - 1}_{target_user_id}")
+            )
+        pagination_row.append(
+            InlineKeyboardButton(f"📄 {current_page + 1}/{total_pages}", callback_data="noop")
+        )
+        if current_page < total_pages - 1:
+            pagination_row.append(
+                InlineKeyboardButton("بعدی ▶️", callback_data=f"services_page_{current_page + 1}_{target_user_id}")
+            )
+        service_buttons.append(pagination_row)
     
     # Add back button
     service_buttons.append([
         InlineKeyboardButton(_("user_info.buttons.back"), callback_data=UserInfoCallback("refresh", target_user_id, "full").to_string()),
     ])
-    
+
     inline_keyboard = InlineKeyboardMarkup(service_buttons)
     
     await query.edit_message_text(message_text, reply_markup=inline_keyboard, parse_mode=ParseMode.MARKDOWN)
@@ -964,33 +1073,77 @@ async def do_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await session.execute(stmt)
         await session.commit()
     
+    # Build back button
+    target_user_id = context.user_data.get('target_user_id')
+    keyboard = [[
+        InlineKeyboardButton(
+            _("user_info.buttons.back_to_services"),
+            callback_data=f"tab_services_{target_user_id}"
+        )
+    ]]
+    
     if price_updated:
         await query.edit_message_text(
             _("user_info.transfer.success_with_price", username=username, source=source_panel_name, target=target_panel_name),
+            reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode=ParseMode.HTML
         )
     else:
         await query.edit_message_text(
             _("user_info.transfer.success", username=username, source=source_panel_name, target=target_panel_name),
+            reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode=ParseMode.HTML
         )
     
     # Clean up
-    for key in ['transfer_single_username', 'transfer_single_source_panel_id', 
-                'transfer_single_source_panel_name', 'transfer_single_target_panel_id', 
+    for key in ['transfer_single_username', 'transfer_single_source_panel_id',
+                'transfer_single_source_panel_name', 'transfer_single_target_panel_id',
                 'transfer_single_target_panel_name']:
         context.user_data.pop(key, None)
 
 
-async def cancel_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def cancel_single_transfer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Cancel single transfer."""
     query = update.callback_query
     await query.answer()
-    
+
     # Clean up
-    for key in ['transfer_single_username', 'transfer_single_source_panel_id', 
-                'transfer_single_source_panel_name', 'transfer_single_target_panel_id', 
+    for key in ['transfer_single_username', 'transfer_single_source_panel_id',
+                'transfer_single_source_panel_name', 'transfer_single_target_panel_id',
                 'transfer_single_target_panel_name']:
         context.user_data.pop(key, None)
+
+    # Build back button
+    target_user_id = context.user_data.get('target_user_id')
+    if target_user_id:
+        keyboard = [[
+            InlineKeyboardButton(
+                _("user_info.buttons.back_to_services"),
+                callback_data=f"tab_services_{target_user_id}"
+            )
+        ]]
+        await query.edit_message_text(
+            _("user_info.transfer.cancelled"),
+            reply_markup=InlineKeyboardMarkup(keyboard),
+            parse_mode=ParseMode.HTML
+        )
+    else:
+        await query.edit_message_text(_("user_info.transfer.cancelled"))
     
-    await query.edit_message_text(_("user_info.transfer.cancelled"))
+    return MAIN_MENU
+
+async def handle_services_pagination(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handle pagination for services list."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Parse callback data: services_page_{page}_{user_id}
+    parts = query.data.split('_')
+    page = int(parts[2])
+    target_user_id = int(parts[3])
+    
+    context.user_data['services_page'] = page
+    context.user_data['target_user_id'] = target_user_id
+    
+    # Recreate the update object to call show_tab_services
+    return await show_tab_services(update, context)
