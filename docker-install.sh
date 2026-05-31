@@ -23,8 +23,8 @@ log_error()   { echo -e "${RED}[✗]${NC} $1"; }
 # --- Static Config ---
 PROJECT_DIR="/root/mersyar-docker"
 CLI_PATH="/usr/local/bin/mersyar"
-GITHUB_USER="mersvpn"
-GITHUB_REPO="mersyar"
+GITHUB_USER="mersyar59-ops"
+GITHUB_REPO="mers"
 BOT_PORT=8081
 
 
